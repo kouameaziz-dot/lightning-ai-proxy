@@ -8,7 +8,9 @@ from openai import OpenAI
 app = FastAPI(
     title="Lightning AI Proxy - Real Satoshis Gateway",
     description="Passerelle IA L402 monétisée sur le réseau Bitcoin Lightning (Pay-per-Prompt).",
-    version="1.0.0"
+    version="1.0.0",
+    docs_url="/docs",
+    openapi_url="/openapi.json"
 )
 
 LIGHTNING_ADDRESS = os.getenv("LIGHTNING_ADDRESS", "hoggishutopia87@walletofsatoshi.com")
@@ -142,8 +144,11 @@ def execute_chat_logic(req: ChatRequest):
             continue
     raise HTTPException(status_code=500, detail=f"Erreur d'inférence OpenRouter: {str(last_error)}")
 
+@app.get("/")
+@app.get("/api")
+@app.get("/api/index")
 @app.get("/{full_path:path}")
-def catch_all_get(full_path: str = ""):
+def home_endpoint(full_path: str = ""):
     return {
         "service": "Lightning AI Proxy - L402 Gateway",
         "status": "ONLINE ⚡",
@@ -154,6 +159,11 @@ def catch_all_get(full_path: str = ""):
         "api_endpoint": "POST /v1/chat"
     }
 
+@app.post("/")
+@app.post("/api")
+@app.post("/api/index")
+@app.post("/v1/chat")
+@app.post("/api/v1/chat")
 @app.post("/{full_path:path}")
-def catch_all_post(req: ChatRequest, full_path: str = ""):
+def chat_endpoint(req: ChatRequest, full_path: str = ""):
     return execute_chat_logic(req)

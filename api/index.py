@@ -107,6 +107,7 @@ class ChatRequest(BaseModel):
 
 @app.post("/v1/chat")
 @app.post("/api/v1/chat")
+@app.post("/api/index.py/v1/chat")
 @app.post("/api")
 @app.post("/")
 def chat(req: ChatRequest):

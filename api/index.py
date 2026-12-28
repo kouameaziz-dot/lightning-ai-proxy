@@ -22,6 +22,7 @@ AI_CLIENT = OpenAI(
 
 @app.get("/")
 @app.get("/api")
+@app.get("/api/index.py")
 def home():
     return {
         "service": "Lightning AI Proxy - L402 Gateway",
@@ -106,6 +107,8 @@ class ChatRequest(BaseModel):
 
 @app.post("/v1/chat")
 @app.post("/api/v1/chat")
+@app.post("/api")
+@app.post("/")
 def chat(req: ChatRequest):
     if not req.payment_preimage:
         real_invoice, payment_hash = generate_real_lightning_invoice(PRICE_SATS)

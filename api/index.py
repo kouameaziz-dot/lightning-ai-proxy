@@ -1,5 +1,6 @@
 import os
 import hashlib
+from typing import Optional
 import requests
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -9,7 +10,9 @@ from pydantic import BaseModel
 app = FastAPI(
     title="Lightning AI Proxy - Real Satoshis Gateway",
     description="Passerelle IA L402 monétisée sur le réseau Bitcoin Lightning (Pay-per-Prompt).",
-    version="1.0.0"
+    version="1.0.0",
+    docs_url="/docs",
+    openapi_url="/openapi.json"
 )
 
 app.add_middleware(
@@ -26,33 +29,36 @@ PRICE_SATS = int(os.getenv("PRICE_SATS", "21"))
 
 BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
-def extract_payment_hash_pure_python(invoice_str: str) -> str:
-    invoice_str = invoice_str.lower().strip()
-    pos = invoice_str.rfind("1")
-    if pos == -1:
+def extract_payment_hash_pure_python(invoice_str: str) -> Optional[str]:
+    try:
+        invoice_str = invoice_str.lower().strip()
+        pos = invoice_str.rfind("1")
+        if pos == -1:
+            return None
+        data = [BECH32_CHARSET.find(c) for c in invoice_str[pos + 1 :]]
+        if any(d == -1 for d in data) or len(data) < 7:
+            return None
+        data = data[:-6][7:]
+        i = 0
+        while i < len(data):
+            tag = data[i]
+            tag_len = (data[i + 1] << 5) | data[i + 2]
+            tag_data = data[i + 3 : i + 3 + tag_len]
+            if tag == 1:
+                acc = 0
+                bits = 0
+                ret = []
+                for val in tag_data:
+                    acc = (acc << 5) | val
+                    bits += 5
+                    while bits >= 8:
+                        bits -= 8
+                        ret.append((acc >> bits) & 0xFF)
+                return bytes(ret[:32]).hex()
+            i += 3 + tag_len
         return None
-    data = [BECH32_CHARSET.find(c) for c in invoice_str[pos + 1 :]]
-    if any(d == -1 for d in data) or len(data) < 7:
+    except Exception:
         return None
-    data = data[:-6][7:]
-    i = 0
-    while i < len(data):
-        tag = data[i]
-        tag_len = (data[i + 1] << 5) | data[i + 2]
-        tag_data = data[i + 3 : i + 3 + tag_len]
-        if tag == 1:
-            acc = 0
-            bits = 0
-            ret = []
-            for val in tag_data:
-                acc = (acc << 5) | val
-                bits += 5
-                while bits >= 8:
-                    bits -= 8
-                    ret.append((acc >> bits) & 0xFF)
-            return bytes(ret[:32]).hex()
-        i += 3 + tag_len
-    return None
 
 def generate_real_lightning_invoice(amount_sats: int):
     try:
@@ -83,7 +89,7 @@ def get_live_free_models():
         res = requests.get("https://openrouter.ai/api/v1/models", timeout=5)
         if res.status_code == 200:
             all_models = res.json().get("data", [])
-            free_slugs = [m["id"] for m in all_models if m["id"].endswith(":free")]
+            free_slugs = [m["id"] for m in all_models if isinstance(m.get("id"), str) and m["id"].endswith(":free")]
             if free_slugs:
                 return free_slugs[:5]
     except Exception:
@@ -126,8 +132,8 @@ def query_openrouter_direct(prompt: str):
 
 class ChatRequest(BaseModel):
     prompt: str = "Bonjour"
-    payment_hash: str = None
-    payment_preimage: str = None
+    payment_hash: Optional[str] = None
+    payment_preimage: Optional[str] = None
 
 def handle_chat_logic(req: ChatRequest):
     if not req.payment_preimage:
@@ -176,6 +182,7 @@ def handle_chat_logic(req: ChatRequest):
 
 @app.get("/")
 @app.get("/api")
+@app.get("/api/index")
 def home():
     return {
         "service": "Lightning AI Proxy - L402 Gateway",

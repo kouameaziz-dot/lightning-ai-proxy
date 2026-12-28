@@ -1,9 +1,10 @@
 import os
 import hashlib
 import requests
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 app = FastAPI(
     title="Lightning AI Proxy - Real Satoshis Gateway",
@@ -123,12 +124,13 @@ def query_openrouter_direct(prompt: str):
             continue
     return None, f"Erreur d'inférence OpenRouter: {last_error}"
 
-def process_chat_logic(data: dict):
-    prompt = data.get("prompt", "Bonjour")
-    payment_hash = data.get("payment_hash")
-    payment_preimage = data.get("payment_preimage")
+class ChatRequest(BaseModel):
+    prompt: str = "Bonjour"
+    payment_hash: str = None
+    payment_preimage: str = None
 
-    if not payment_preimage:
+def handle_chat_logic(req: ChatRequest):
+    if not req.payment_preimage:
         real_invoice, p_hash = generate_real_lightning_invoice(PRICE_SATS)
         if not real_invoice:
             return JSONResponse(status_code=500, content={"detail": p_hash})
@@ -146,36 +148,35 @@ def process_chat_logic(data: dict):
             }
         )
 
-    if not payment_hash:
+    if not req.payment_hash:
         return JSONResponse(status_code=400, content={"detail": "Le payment_hash d'origine est requis."})
 
     try:
-        calculated_hash = hashlib.sha256(bytes.fromhex(payment_preimage.strip())).hexdigest()
+        calculated_hash = hashlib.sha256(bytes.fromhex(req.payment_preimage.strip())).hexdigest()
     except Exception:
         return JSONResponse(status_code=400, content={"detail": "Preimage hexadécimale invalide."})
 
-    if calculated_hash.lower() != payment_hash.strip().lower():
+    if calculated_hash.lower() != req.payment_hash.strip().lower():
         return JSONResponse(
             status_code=402,
             content={"detail": "Preuve de paiement (preimage) invalide ! Les satoshis n'ont pas été reçus."}
         )
 
-    model_used, reply = query_openrouter_direct(prompt)
+    model_used, reply = query_openrouter_direct(req.prompt)
     if not model_used:
         return JSONResponse(status_code=500, content={"detail": reply})
 
-    return JSONResponse(
-        status_code=200,
-        content={
-            "status": "success",
-            "satoshis_received": PRICE_SATS,
-            "destination_wallet": LIGHTNING_ADDRESS,
-            "model_used": model_used,
-            "response": reply
-        }
-    )
+    return {
+        "status": "success",
+        "satoshis_received": PRICE_SATS,
+        "destination_wallet": LIGHTNING_ADDRESS,
+        "model_used": model_used,
+        "response": reply
+    }
 
-def get_home_info():
+@app.get("/")
+@app.get("/api")
+def home():
     return {
         "service": "Lightning AI Proxy - L402 Gateway",
         "status": "ONLINE ⚡",
@@ -186,31 +187,8 @@ def get_home_info():
         "api_endpoint": "POST /v1/chat"
     }
 
-@app.get("/")
-@app.get("/api")
-@app.get("/api/index")
-@app.get("/api/index.py")
-def home():
-    return get_home_info()
-
 @app.post("/v1/chat")
 @app.post("/api/v1/chat")
 @app.post("/chat")
-async def chat_api(request: Request):
-    try:
-        data = await request.json()
-    except Exception:
-        data = {}
-    return process_chat_logic(data)
-
-@app.api_route("/{rest_of_path:path}", methods=["GET", "POST"])
-async def catch_all(request: Request, rest_of_path: str = ""):
-    if request.method == "POST":
-        try:
-            data = await request.json()
-        except Exception:
-            data = {}
-        return process_chat_logic(data)
-    return get_home_info()
-
-handler = app
+def chat_api(req: ChatRequest):
+    return handle_chat_logic(req)

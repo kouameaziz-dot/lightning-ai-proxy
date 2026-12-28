@@ -1,12 +1,10 @@
 import os
 import sys
-import json
-import traceback
 import hashlib
 from typing import Optional
 import requests
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -110,12 +108,12 @@ def query_openrouter_direct(prompt: str):
             payload = {
                 "model": model_name,
                 "messages": [
-                    {"role": "system", "content": "Tu es un assistant expert, concis et direct."},
+                    {"role": "system", "content": "Tu es un assistant expert, concis, direct et pertinent."},
                     {"role": "user", "content": prompt}
                 ],
-                "max_tokens": 400
+                "max_tokens": 500
             }
-            res = requests.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload, timeout=12)
+            res = requests.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload, timeout=15)
             if res.status_code == 200:
                 res_data = res.json()
                 choices = res_data.get("choices", [])
@@ -136,19 +134,185 @@ class ChatRequest(BaseModel):
     payment_hash: Optional[str] = None
     payment_preimage: Optional[str] = None
 
-@app.get("/")
-@app.get("/api")
-@app.get("/api/index")
-async def home(request: Request):
-    return {
-        "service": "Lightning AI Proxy - L402 Gateway",
-        "status": "ONLINE ⚡",
-        "network": "Bitcoin Lightning Network",
-        "price": f"{PRICE_SATS} satoshis / prompt",
-        "destination_wallet": LIGHTNING_ADDRESS,
-        "python_version": sys.version,
-        "api_endpoint": "POST /v1/chat"
+HTML_PAGE = f"""<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lightning AI Proxy - Micro-SaaS L402</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {{ darkMode: 'class', theme: {{ extend: {{ colors: {{ lightning: '#f7931a' }} }} }} }}
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
+  <div class="max-w-2xl w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+    <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xl">⚡</div>
+        <div>
+          <h1 class="text-xl font-bold text-white tracking-tight">Lightning AI Proxy</h1>
+          <p class="text-xs text-slate-400">Pay-per-Prompt via Bitcoin Lightning L402</p>
+        </div>
+      </div>
+      <div class="text-right">
+        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          ● En ligne 24/7
+        </span>
+        <p class="text-xs text-slate-400 mt-1">{PRICE_SATS} satoshis / prompt</p>
+      </div>
+    </div>
+
+    <div class="space-y-2">
+      <label class="block text-sm font-medium text-slate-300">Votre Prompt IA :</label>
+      <textarea id="promptInput" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm" placeholder="Posez une question technique, demandez un code, une analyse..."></textarea>
+      <button id="sendBtn" onclick="submitPrompt()" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-bold py-3 px-4 rounded-xl transition duration-200 flex items-center justify-center space-x-2">
+        <span>⚡ Générer la facture ({PRICE_SATS} sats)</span>
+      </button>
+    </div>
+
+    <div id="invoiceSection" class="hidden bg-slate-950 border border-amber-500/30 rounded-xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center">
+          <span class="animate-pulse mr-1.5">⚡</span> Facture Lightning Requise
+        </span>
+        <span class="text-xs text-slate-400">Destination: {LIGHTNING_ADDRESS}</span>
+      </div>
+      
+      <div class="flex flex-col sm:flex-row items-center gap-4">
+        <div id="qrcode" class="p-2 bg-white rounded-lg shadow-md shrink-0"></div>
+        <div class="space-y-2 w-full overflow-hidden">
+          <p class="text-xs text-slate-300">Scannez le QR Code avec votre wallet (Wallet of Satoshi, Phoenix, Strike...) ou copiez la facture :</p>
+          <div class="flex items-center space-x-2">
+            <input id="invoiceText" readonly class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs font-mono text-slate-300 truncate" />
+            <button onclick="copyInvoice()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-medium shrink-0">Copier</button>
+          </div>
+          <p class="text-[11px] text-slate-500">Dès que vous payez, collez ci-dessous la <strong>preimage</strong> (reçue dans l'historique de votre wallet) :</p>
+        </div>
+      </div>
+
+      <div class="space-y-2 pt-2 border-t border-slate-800">
+        <label class="block text-xs font-medium text-slate-300">Preuve de paiement (Payment Preimage) :</label>
+        <div class="flex space-x-2">
+          <input id="preimageInput" type="text" placeholder="ex: 4a2f8b9c..." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs font-mono text-slate-100 focus:ring-1 focus:ring-amber-500 focus:outline-none" />
+          <button onclick="unlockResponse()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-lg text-xs shrink-0 transition">
+            Débloquer l'IA
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="resultSection" class="hidden bg-slate-950 border border-emerald-500/30 rounded-xl p-5 space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <span class="text-xs font-bold text-emerald-400 flex items-center">
+          ✓ Réponse IA Débloquée ({PRICE_SATS} satoshis reçus)
+        </span>
+        <span id="modelBadge" class="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-400 font-mono"></span>
+      </div>
+      <div id="aiResponse" class="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap font-sans"></div>
+    </div>
+
+    <div class="text-center text-xs text-slate-500 border-t border-slate-800/60 pt-4">
+      API Endpoint autonome : <code class="text-amber-400/90 font-mono">POST /v1/chat</code>
+    </div>
+  </div>
+
+  <script>
+    let currentPaymentHash = '';
+    let currentPrompt = '';
+
+    async function submitPrompt() {
+      const prompt = document.getElementById('promptInput').value.trim();
+      if (!prompt) return alert('Veuillez entrer un prompt.');
+      currentPrompt = prompt;
+
+      const btn = document.getElementById('sendBtn');
+      btn.disabled = true;
+      btn.innerText = '⚡ Création de la facture Lightning...';
+
+      try {
+        const res = await fetch('/v1/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: prompt })
+        });
+        const data = await res.json();
+        if (res.status === 402 && data.detail) {
+          const l402 = data.detail;
+          currentPaymentHash = l402.payment_hash;
+          document.getElementById('invoiceText').value = l402.lightning_invoice;
+          
+          const qrDiv = document.getElementById('qrcode');
+          qrDiv.innerHTML = '';
+          new QRCode(qrDiv, { text: l402.lightning_invoice.toUpperCase(), width: 140, height: 140 });
+
+          document.getElementById('invoiceSection').classList.remove('hidden');
+          document.getElementById('resultSection').classList.add('hidden');
+        } else {
+          alert('Erreur: ' + JSON.stringify(data));
+        }
+      } catch (err) {
+        alert('Erreur réseau: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = '⚡ Générer la facture ({PRICE_SATS} sats)';
+      }
     }
+
+    function copyInvoice() {
+      const inv = document.getElementById('invoiceText');
+      inv.select();
+      navigator.clipboard.writeText(inv.value);
+      alert('Facture copiée dans le presse-papier !');
+    }
+
+    async function unlockResponse() {
+      const preimage = document.getElementById('preimageInput').value.trim();
+      if (!preimage) return alert('Veuillez entrer la preimage de paiement.');
+
+      try {
+        const res = await fetch('/v1/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: currentPrompt,
+            payment_hash: currentPaymentHash,
+            payment_preimage: preimage
+          })
+        });
+        const data = await res.json();
+        if (res.ok && data.status === 'success') {
+          document.getElementById('aiResponse').innerText = data.response;
+          document.getElementById('modelBadge').innerText = data.model_used;
+          document.getElementById('resultSection').classList.remove('hidden');
+          document.getElementById('invoiceSection').classList.add('hidden');
+        } else {
+          alert('Erreur de validation: ' + (data.detail || JSON.stringify(data)));
+        }
+      } catch (err) {
+        alert('Erreur: ' + err.message);
+      }
+    }
+  </script>
+</body>
+</html>
+"""
+
+@app.get("/", response_class=HTMLResponse)
+@app.get("/demo", response_class=HTMLResponse)
+async def home_view(request: Request):
+    accept = request.headers.get("accept", "")
+    if "application/json" in accept and "text/html" not in accept:
+        return JSONResponse({
+            "service": "Lightning AI Proxy - L402 Gateway",
+            "status": "ONLINE ⚡",
+            "network": "Bitcoin Lightning Network",
+            "price": f"{PRICE_SATS} satoshis / prompt",
+            "destination_wallet": LIGHTNING_ADDRESS,
+            "api_endpoint": "POST /v1/chat"
+        })
+    return HTMLResponse(content=HTML_PAGE)
 
 @app.post("/v1/chat")
 @app.post("/api/v1/chat")
@@ -161,12 +325,14 @@ async def chat_api(req: ChatRequest):
         return JSONResponse(
             status_code=402,
             content={
-                "status": "PAYMENT_REQUIRED",
-                "message": f"Paiement réel de {PRICE_SATS} satoshis requis pour votre Wallet of Satoshi.",
-                "recipient": LIGHTNING_ADDRESS,
-                "payment_hash": p_hash,
-                "lightning_invoice": real_invoice,
-                "instruction": "Payez cette facture. Fournissez ensuite la 'payment_preimage' pour débloquer l'accès."
+                "detail": {
+                    "status": "PAYMENT_REQUIRED",
+                    "message": f"Paiement réel de {PRICE_SATS} satoshis requis pour votre Wallet of Satoshi.",
+                    "recipient": LIGHTNING_ADDRESS,
+                    "payment_hash": p_hash,
+                    "lightning_invoice": real_invoice,
+                    "instruction": "Payez cette facture. Fournissez ensuite la 'payment_preimage' pour débloquer l'accès."
+                }
             }
         )
 

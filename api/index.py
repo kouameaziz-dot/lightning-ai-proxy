@@ -1,18 +1,19 @@
 import os
+import sys
+import json
+import traceback
 import hashlib
 from typing import Optional
 import requests
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 app = FastAPI(
     title="Lightning AI Proxy - Real Satoshis Gateway",
-    description="Passerelle IA L402 monétisée sur le réseau Bitcoin Lightning (Pay-per-Prompt).",
-    version="1.0.0",
-    docs_url="/docs",
-    openapi_url="/openapi.json"
+    description="Passerelle IA L402 monétisée sur le réseau Bitcoin Lightning.",
+    version="1.0.0"
 )
 
 app.add_middleware(
@@ -135,7 +136,24 @@ class ChatRequest(BaseModel):
     payment_hash: Optional[str] = None
     payment_preimage: Optional[str] = None
 
-def handle_chat_logic(req: ChatRequest):
+@app.get("/")
+@app.get("/api")
+@app.get("/api/index")
+async def home(request: Request):
+    return {
+        "service": "Lightning AI Proxy - L402 Gateway",
+        "status": "ONLINE ⚡",
+        "network": "Bitcoin Lightning Network",
+        "price": f"{PRICE_SATS} satoshis / prompt",
+        "destination_wallet": LIGHTNING_ADDRESS,
+        "python_version": sys.version,
+        "api_endpoint": "POST /v1/chat"
+    }
+
+@app.post("/v1/chat")
+@app.post("/api/v1/chat")
+@app.post("/chat")
+async def chat_api(req: ChatRequest):
     if not req.payment_preimage:
         real_invoice, p_hash = generate_real_lightning_invoice(PRICE_SATS)
         if not real_invoice:
@@ -143,14 +161,12 @@ def handle_chat_logic(req: ChatRequest):
         return JSONResponse(
             status_code=402,
             content={
-                "detail": {
-                    "status": "PAYMENT_REQUIRED",
-                    "message": f"Paiement réel de {PRICE_SATS} satoshis requis pour votre Wallet of Satoshi.",
-                    "recipient": LIGHTNING_ADDRESS,
-                    "payment_hash": p_hash,
-                    "lightning_invoice": real_invoice,
-                    "instruction": "Payez cette facture. Fournissez ensuite la 'payment_preimage' pour débloquer l'accès."
-                }
+                "status": "PAYMENT_REQUIRED",
+                "message": f"Paiement réel de {PRICE_SATS} satoshis requis pour votre Wallet of Satoshi.",
+                "recipient": LIGHTNING_ADDRESS,
+                "payment_hash": p_hash,
+                "lightning_invoice": real_invoice,
+                "instruction": "Payez cette facture. Fournissez ensuite la 'payment_preimage' pour débloquer l'accès."
             }
         )
 
@@ -179,23 +195,3 @@ def handle_chat_logic(req: ChatRequest):
         "model_used": model_used,
         "response": reply
     }
-
-@app.get("/")
-@app.get("/api")
-@app.get("/api/index")
-def home():
-    return {
-        "service": "Lightning AI Proxy - L402 Gateway",
-        "status": "ONLINE ⚡",
-        "network": "Bitcoin Lightning Network",
-        "price": f"{PRICE_SATS} satoshis / prompt",
-        "destination_wallet": LIGHTNING_ADDRESS,
-        "interactive_docs": "/docs",
-        "api_endpoint": "POST /v1/chat"
-    }
-
-@app.post("/v1/chat")
-@app.post("/api/v1/chat")
-@app.post("/chat")
-def chat_api(req: ChatRequest):
-    return handle_chat_logic(req)

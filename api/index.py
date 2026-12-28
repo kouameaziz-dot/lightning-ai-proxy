@@ -20,20 +20,6 @@ AI_CLIENT = OpenAI(
     api_key=OPENROUTER_API_KEY.strip() if OPENROUTER_API_KEY else "dummy_key",
 )
 
-@app.get("/")
-@app.get("/api")
-@app.get("/api/index.py")
-def home():
-    return {
-        "service": "Lightning AI Proxy - L402 Gateway",
-        "status": "ONLINE ⚡",
-        "network": "Bitcoin Lightning Network",
-        "price": f"{PRICE_SATS} satoshis / prompt",
-        "destination_wallet": LIGHTNING_ADDRESS,
-        "interactive_docs": "/docs",
-        "api_endpoint": "POST /v1/chat"
-    }
-
 BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
 def extract_payment_hash_pure_python(invoice_str: str) -> str:
@@ -101,16 +87,11 @@ def get_live_free_models():
     return ["meta-llama/llama-3.2-3b-instruct:free", "google/gemini-2.0-flash-exp:free"]
 
 class ChatRequest(BaseModel):
-    prompt: str
+    prompt: str = "Test"
     payment_hash: str = None
     payment_preimage: str = None
 
-@app.post("/v1/chat")
-@app.post("/api/v1/chat")
-@app.post("/api/index.py/v1/chat")
-@app.post("/api")
-@app.post("/")
-def chat(req: ChatRequest):
+def execute_chat_logic(req: ChatRequest):
     if not req.payment_preimage:
         real_invoice, payment_hash = generate_real_lightning_invoice(PRICE_SATS)
         raise HTTPException(
@@ -160,3 +141,19 @@ def chat(req: ChatRequest):
             last_error = err
             continue
     raise HTTPException(status_code=500, detail=f"Erreur d'inférence OpenRouter: {str(last_error)}")
+
+@app.get("/{full_path:path}")
+def catch_all_get(full_path: str = ""):
+    return {
+        "service": "Lightning AI Proxy - L402 Gateway",
+        "status": "ONLINE ⚡",
+        "network": "Bitcoin Lightning Network",
+        "price": f"{PRICE_SATS} satoshis / prompt",
+        "destination_wallet": LIGHTNING_ADDRESS,
+        "interactive_docs": "/docs",
+        "api_endpoint": "POST /v1/chat"
+    }
+
+@app.post("/{full_path:path}")
+def catch_all_post(req: ChatRequest, full_path: str = ""):
+    return execute_chat_logic(req)

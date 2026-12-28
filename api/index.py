@@ -1,14 +1,23 @@
 ﻿import os
 import hashlib
 import requests
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, status, Request
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI
 
 app = FastAPI(
     title="Lightning AI Proxy - Real Satoshis Gateway",
     description="Passerelle IA L402 monétisée sur le réseau Bitcoin Lightning (Pay-per-Prompt).",
     version="1.0.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 LIGHTNING_ADDRESS = os.getenv("LIGHTNING_ADDRESS", "hoggishutopia87@walletofsatoshi.com")
@@ -81,7 +90,7 @@ def get_live_free_models():
         pass
     return ["meta-llama/llama-3.2-3b-instruct:free", "google/gemini-2.0-flash-exp:free"]
 
-async def handle_chat_request(data: dict):
+async def process_chat(data: dict):
     prompt = data.get("prompt", "Bonjour")
     payment_hash = data.get("payment_hash")
     payment_preimage = data.get("payment_preimage")
@@ -150,7 +159,7 @@ async def handle_chat_request(data: dict):
 
     return JSONResponse(status_code=500, content={"detail": f"Erreur d'inférence OpenRouter: {str(last_error)}"})
 
-def get_home_payload(requested_path: str = "/"):
+def get_home_info():
     return {
         "service": "Lightning AI Proxy - L402 Gateway",
         "status": "ONLINE ⚡",
@@ -158,36 +167,34 @@ def get_home_payload(requested_path: str = "/"):
         "price": f"{PRICE_SATS} satoshis / prompt",
         "destination_wallet": LIGHTNING_ADDRESS,
         "interactive_docs": "/docs",
-        "api_endpoint": "POST /v1/chat",
-        "path": requested_path
+        "api_endpoint": "POST /v1/chat"
     }
 
 @app.get("/")
 @app.get("/api")
 @app.get("/api/index")
 @app.get("/api/index.py")
-def home_root():
-    return get_home_payload("/")
+def home():
+    return get_home_info()
 
-@app.post("/")
-@app.post("/api")
-@app.post("/api/index")
-@app.post("/api/index.py")
 @app.post("/v1/chat")
 @app.post("/api/v1/chat")
-async def chat_root(request: Request):
+@app.post("/chat")
+async def chat_api(request: Request):
     try:
         data = await request.json()
     except Exception:
         data = {}
-    return await handle_chat_request(data)
+    return await process_chat(data)
 
-@app.api_route("/{path_name:path}", methods=["GET", "POST"])
-async def catch_all_router(request: Request, path_name: str = ""):
+@app.api_route("/{rest_of_path:path}", methods=["GET", "POST"])
+async def catch_all(request: Request, rest_of_path: str = ""):
     if request.method == "POST":
         try:
             data = await request.json()
         except Exception:
             data = {}
-        return await handle_chat_request(data)
-    return get_home_payload(f"/{path_name}")
+        return await process_chat(data)
+    return get_home_info()
+
+handler = app

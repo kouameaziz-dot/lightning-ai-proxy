@@ -4,7 +4,6 @@ import requests
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from openai import OpenAI
 
 app = FastAPI(
     title="Lightning AI Proxy - Real Satoshis Gateway",
@@ -60,20 +59,20 @@ def generate_real_lightning_invoice(amount_sats: int):
         lnurl_url = f"https://{domain}/.well-known/lnurlp/{username}"
         r1 = requests.get(lnurl_url, timeout=10)
         if r1.status_code != 200:
-            raise Exception("Serveur Wallet of Satoshi inaccessible.")
+            return None, "Serveur Wallet of Satoshi inaccessible."
         callback = r1.json().get("callback")
         if not callback:
-            raise Exception("Protocole LNURL invalide.")
+            return None, "Protocole LNURL invalide."
         amount_msats = amount_sats * 1000
         r2 = requests.get(f"{callback}?amount={amount_msats}", timeout=10)
         if r2.status_code != 200:
-            raise Exception("Échec de création de la facture.")
+            return None, "Échec de création de la facture."
         invoice_pr = r2.json().get("pr")
         if not invoice_pr:
-            raise Exception("Facture introuvable dans la réponse.")
+            return None, "Facture introuvable dans la réponse."
         payment_hash = extract_payment_hash_pure_python(invoice_pr)
         if not payment_hash:
-            raise Exception("Impossible de décoder le payment_hash.")
+            return None, "Impossible de décoder le payment_hash."
         return invoice_pr, payment_hash
     except Exception as e:
         return None, f"Erreur passerelle Lightning : {str(e)}"
@@ -90,7 +89,41 @@ def get_live_free_models():
         pass
     return ["meta-llama/llama-3.2-3b-instruct:free", "google/gemini-2.0-flash-exp:free"]
 
-async def execute_l402_chat(data: dict):
+def query_openrouter_direct(prompt: str):
+    live_models = get_live_free_models()
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY.strip() if OPENROUTER_API_KEY else 'dummy_key'}",
+        "HTTP-Referer": "https://vercel.app",
+        "Content-Type": "application/json"
+    }
+    last_error = "Aucun modèle n'a répondu"
+    for model_name in live_models:
+        try:
+            payload = {
+                "model": model_name,
+                "messages": [
+                    {"role": "system", "content": "Tu es un assistant expert, concis et direct."},
+                    {"role": "user", "content": prompt}
+                ],
+                "max_tokens": 400
+            }
+            res = requests.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload, timeout=12)
+            if res.status_code == 200:
+                res_data = res.json()
+                choices = res_data.get("choices", [])
+                if choices:
+                    msg = choices[0].get("message", {})
+                    reply = msg.get("content") or msg.get("reasoning") or ""
+                    if reply.strip():
+                        return model_name, reply.strip()
+            else:
+                last_error = res.text
+        except Exception as e:
+            last_error = str(e)
+            continue
+    return None, f"Erreur d'inférence OpenRouter: {last_error}"
+
+def process_chat_logic(data: dict):
     prompt = data.get("prompt", "Bonjour")
     payment_hash = data.get("payment_hash")
     payment_preimage = data.get("payment_preimage")
@@ -116,52 +149,33 @@ async def execute_l402_chat(data: dict):
     if not payment_hash:
         return JSONResponse(status_code=400, content={"detail": "Le payment_hash d'origine est requis."})
 
-    calculated_hash = hashlib.sha256(bytes.fromhex(payment_preimage.strip())).hexdigest()
+    try:
+        calculated_hash = hashlib.sha256(bytes.fromhex(payment_preimage.strip())).hexdigest()
+    except Exception:
+        return JSONResponse(status_code=400, content={"detail": "Preimage hexadécimale invalide."})
+
     if calculated_hash.lower() != payment_hash.strip().lower():
         return JSONResponse(
             status_code=402,
             content={"detail": "Preuve de paiement (preimage) invalide ! Les satoshis n'ont pas été reçus."}
         )
 
-    ai_client = OpenAI(
-        base_url="https://openrouter.ai/api/v1",
-        api_key=OPENROUTER_API_KEY.strip() if OPENROUTER_API_KEY else "dummy_key",
+    model_used, reply = query_openrouter_direct(prompt)
+    if not model_used:
+        return JSONResponse(status_code=500, content={"detail": reply})
+
+    return JSONResponse(
+        status_code=200,
+        content={
+            "status": "success",
+            "satoshis_received": PRICE_SATS,
+            "destination_wallet": LIGHTNING_ADDRESS,
+            "model_used": model_used,
+            "response": reply
+        }
     )
 
-    live_models = get_live_free_models()
-    last_error = None
-    for model_name in live_models:
-        try:
-            completion = ai_client.chat.completions.create(
-                extra_headers={"HTTP-Referer": "https://vercel.app"},
-                model=model_name,
-                messages=[
-                    {"role": "system", "content": "Tu es un assistant expert, concis et direct."},
-                    {"role": "user", "content": prompt}
-                ],
-                max_tokens=400
-            )
-            msg = completion.choices[0].message
-            reply_text = getattr(msg, "content", None) or getattr(msg, "reasoning", None) or ""
-            if not reply_text.strip():
-                continue
-            return JSONResponse(
-                status_code=200,
-                content={
-                    "status": "success",
-                    "satoshis_received": PRICE_SATS,
-                    "destination_wallet": LIGHTNING_ADDRESS,
-                    "model_used": model_name,
-                    "response": reply_text.strip()
-                }
-            )
-        except Exception as err:
-            last_error = err
-            continue
-
-    return JSONResponse(status_code=500, content={"detail": f"Erreur d'inférence OpenRouter: {str(last_error)}"})
-
-def get_status_payload():
+def get_home_info():
     return {
         "service": "Lightning AI Proxy - L402 Gateway",
         "status": "ONLINE ⚡",
@@ -172,28 +186,31 @@ def get_status_payload():
         "api_endpoint": "POST /v1/chat"
     }
 
-@app.middleware("http")
-async def l402_universal_interceptor(request: Request, call_next):
-    if request.method == "OPTIONS":
-        return JSONResponse(status_code=200, content={"status": "OK"})
+@app.get("/")
+@app.get("/api")
+@app.get("/api/index")
+@app.get("/api/index.py")
+def home():
+    return get_home_info()
 
+@app.post("/v1/chat")
+@app.post("/api/v1/chat")
+@app.post("/chat")
+async def chat_api(request: Request):
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    return process_chat_logic(data)
+
+@app.api_route("/{rest_of_path:path}", methods=["GET", "POST"])
+async def catch_all(request: Request, rest_of_path: str = ""):
     if request.method == "POST":
         try:
             data = await request.json()
         except Exception:
             data = {}
-        return await execute_l402_chat(data)
-
-    if request.method == "GET":
-        path = request.url.path
-        if path.endswith("/docs") or path.endswith("/openapi.json"):
-            return await call_next(request)
-        return JSONResponse(status_code=200, content=get_status_payload())
-
-    return await call_next(request)
-
-@app.get("/")
-def fallback_root():
-    return get_status_payload()
+        return process_chat_logic(data)
+    return get_home_info()
 
 handler = app

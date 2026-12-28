@@ -1,7 +1,7 @@
 ﻿import os
 import hashlib
 import requests
-from fastapi import FastAPI, HTTPException, status, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI
@@ -76,7 +76,7 @@ def generate_real_lightning_invoice(amount_sats: int):
             raise Exception("Impossible de décoder le payment_hash.")
         return invoice_pr, payment_hash
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Erreur passerelle Lightning : {str(e)}")
+        return None, f"Erreur passerelle Lightning : {str(e)}"
 
 def get_live_free_models():
     try:
@@ -90,13 +90,15 @@ def get_live_free_models():
         pass
     return ["meta-llama/llama-3.2-3b-instruct:free", "google/gemini-2.0-flash-exp:free"]
 
-async def process_chat(data: dict):
+async def execute_l402_chat(data: dict):
     prompt = data.get("prompt", "Bonjour")
     payment_hash = data.get("payment_hash")
     payment_preimage = data.get("payment_preimage")
 
     if not payment_preimage:
         real_invoice, p_hash = generate_real_lightning_invoice(PRICE_SATS)
+        if not real_invoice:
+            return JSONResponse(status_code=500, content={"detail": p_hash})
         return JSONResponse(
             status_code=402,
             content={
@@ -159,7 +161,7 @@ async def process_chat(data: dict):
 
     return JSONResponse(status_code=500, content={"detail": f"Erreur d'inférence OpenRouter: {str(last_error)}"})
 
-def get_home_info():
+def get_status_payload():
     return {
         "service": "Lightning AI Proxy - L402 Gateway",
         "status": "ONLINE ⚡",
@@ -170,31 +172,28 @@ def get_home_info():
         "api_endpoint": "POST /v1/chat"
     }
 
-@app.get("/")
-@app.get("/api")
-@app.get("/api/index")
-@app.get("/api/index.py")
-def home():
-    return get_home_info()
+@app.middleware("http")
+async def l402_universal_interceptor(request: Request, call_next):
+    if request.method == "OPTIONS":
+        return JSONResponse(status_code=200, content={"status": "OK"})
 
-@app.post("/v1/chat")
-@app.post("/api/v1/chat")
-@app.post("/chat")
-async def chat_api(request: Request):
-    try:
-        data = await request.json()
-    except Exception:
-        data = {}
-    return await process_chat(data)
-
-@app.api_route("/{rest_of_path:path}", methods=["GET", "POST"])
-async def catch_all(request: Request, rest_of_path: str = ""):
     if request.method == "POST":
         try:
             data = await request.json()
         except Exception:
             data = {}
-        return await process_chat(data)
-    return get_home_info()
+        return await execute_l402_chat(data)
+
+    if request.method == "GET":
+        path = request.url.path
+        if path.endswith("/docs") or path.endswith("/openapi.json"):
+            return await call_next(request)
+        return JSONResponse(status_code=200, content=get_status_payload())
+
+    return await call_next(request)
+
+@app.get("/")
+def fallback_root():
+    return get_status_payload()
 
 handler = app

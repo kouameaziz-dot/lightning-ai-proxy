@@ -9,9 +9,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 app = FastAPI(
-    title="Lightning AI Proxy - Real Satoshis Gateway",
-    description="Passerelle IA L402 monétisée sur le réseau Bitcoin Lightning.",
-    version="1.0.0"
+    title="Lightning AI Proxy - Multi-Model L402 Suite",
+    description="Suite d'outils IA monétisée sur le réseau Bitcoin Lightning.",
+    version="1.1.0"
 )
 
 app.add_middleware(
@@ -27,6 +27,13 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 PRICE_SATS = int(os.getenv("PRICE_SATS", "21"))
 
 BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+SYSTEM_PROMPTS = {
+    "general": "Tu es un assistant IA expert, concis, direct et pertinent.",
+    "code": "Tu es un ingénieur logiciel senior. Fournis du code propre, moderne, commenté et optimisé sans bavardage superflu.",
+    "crypto": "Tu es un analyste macro et expert Bitcoin/Lightning. Fournis des analyses techniques, précises et sans jargon inutile.",
+    "translate": "Tu es un traducteur polyglotte d'élite. Traduis avec une fidélité parfaite au ton et au contexte."
+}
 
 def extract_payment_hash_pure_python(invoice_str: str) -> Optional[str]:
     try:
@@ -95,8 +102,9 @@ def get_live_free_models():
         pass
     return ["meta-llama/llama-3.2-3b-instruct:free", "google/gemini-2.0-flash-exp:free"]
 
-def query_openrouter_direct(prompt: str):
+def query_openrouter_direct(prompt: str, mode: str = "general"):
     live_models = get_live_free_models()
+    system_instruction = SYSTEM_PROMPTS.get(mode, SYSTEM_PROMPTS["general"])
     headers = {
         "Authorization": f"Bearer {OPENROUTER_API_KEY.strip() if OPENROUTER_API_KEY else 'dummy_key'}",
         "HTTP-Referer": "https://vercel.app",
@@ -108,10 +116,10 @@ def query_openrouter_direct(prompt: str):
             payload = {
                 "model": model_name,
                 "messages": [
-                    {"role": "system", "content": "Tu es un assistant expert, concis, direct et pertinent."},
+                    {"role": "system", "content": system_instruction},
                     {"role": "user", "content": prompt}
                 ],
-                "max_tokens": 500
+                "max_tokens": 600
             }
             res = requests.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload, timeout=15)
             if res.status_code == 200:
@@ -131,15 +139,64 @@ def query_openrouter_direct(prompt: str):
 
 class ChatRequest(BaseModel):
     prompt: str = "Bonjour"
+    mode: Optional[str] = "general"
     payment_hash: Optional[str] = None
     payment_preimage: Optional[str] = None
+
+def handle_l402_inference(req: ChatRequest, default_mode: str = "general"):
+    mode = req.mode if req.mode in SYSTEM_PROMPTS else default_mode
+    if not req.payment_preimage:
+        real_invoice, p_hash = generate_real_lightning_invoice(PRICE_SATS)
+        if not real_invoice:
+            return JSONResponse(status_code=500, content={"detail": p_hash})
+        return JSONResponse(
+            status_code=402,
+            content={
+                "detail": {
+                    "status": "PAYMENT_REQUIRED",
+                    "mode": mode,
+                    "message": f"Paiement réel de {PRICE_SATS} satoshis requis pour votre Wallet of Satoshi.",
+                    "recipient": LIGHTNING_ADDRESS,
+                    "payment_hash": p_hash,
+                    "lightning_invoice": real_invoice,
+                    "instruction": "Payez cette facture. Fournissez ensuite la 'payment_preimage' pour débloquer l'accès."
+                }
+            }
+        )
+
+    if not req.payment_hash:
+        return JSONResponse(status_code=400, content={"detail": "Le payment_hash d'origine est requis."})
+
+    try:
+        calculated_hash = hashlib.sha256(bytes.fromhex(req.payment_preimage.strip())).hexdigest()
+    except Exception:
+        return JSONResponse(status_code=400, content={"detail": "Preimage hexadécimale invalide."})
+
+    if calculated_hash.lower() != req.payment_hash.strip().lower():
+        return JSONResponse(
+            status_code=402,
+            content={"detail": "Preuve de paiement (preimage) invalide ! Les satoshis n'ont pas été reçus."}
+        )
+
+    model_used, reply = query_openrouter_direct(req.prompt, mode=mode)
+    if not model_used:
+        return JSONResponse(status_code=500, content={"detail": reply})
+
+    return {
+        "status": "success",
+        "mode": mode,
+        "satoshis_received": PRICE_SATS,
+        "destination_wallet": LIGHTNING_ADDRESS,
+        "model_used": model_used,
+        "response": reply
+    }
 
 RAW_HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="fr" class="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Lightning AI Proxy - Micro-SaaS L402</title>
+  <title>Lightning AI Proxy - Micro-SaaS L402 Suite</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
@@ -147,7 +204,7 @@ RAW_HTML_TEMPLATE = """<!DOCTYPE html>
   <div class="max-w-2xl w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
     <div class="flex items-center justify-between border-b border-slate-800 pb-4">
       <div class="flex items-center space-x-3">
-        <div class="w-10 h-10 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xl">⚡</div>
+        <div class="w-10 h-10 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xl shadow-inner">⚡</div>
         <div>
           <h1 class="text-xl font-bold text-white tracking-tight">Lightning AI Proxy</h1>
           <p class="text-xs text-slate-400">Pay-per-Prompt via Bitcoin Lightning L402</p>
@@ -161,10 +218,20 @@ RAW_HTML_TEMPLATE = """<!DOCTYPE html>
       </div>
     </div>
 
+    <div>
+      <label class="block text-xs font-medium text-slate-400 mb-2">Sélectionnez le mode IA :</label>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button onclick="setMode('general', 'Posez une question technique, une idée, une analyse...')" id="btn-general" class="mode-btn py-2 px-3 rounded-xl text-xs font-semibold border transition bg-amber-500/10 text-amber-400 border-amber-500/40">🤖 Général</button>
+        <button onclick="setMode('code', 'Écris un script Python pour surveiller une transaction Bitcoin...')" id="btn-code" class="mode-btn py-2 px-3 rounded-xl text-xs font-semibold border transition bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700">💻 Code Expert</button>
+        <button onclick="setMode('crypto', 'Analyse la dynamique du halving Bitcoin et le réseau Lightning...')" id="btn-crypto" class="mode-btn py-2 px-3 rounded-xl text-xs font-semibold border transition bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700">⚡ Bitcoin/Macro</button>
+        <button onclick="setMode('translate', 'Traduis ce paragraphe en anglais technique professionnel...')" id="btn-translate" class="mode-btn py-2 px-3 rounded-xl text-xs font-semibold border transition bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700">🌍 Traduction</button>
+      </div>
+    </div>
+
     <div class="space-y-2">
-      <label class="block text-sm font-medium text-slate-300">Votre Prompt IA :</label>
-      <textarea id="promptInput" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm" placeholder="Posez une question technique, demandez un code, une analyse..."></textarea>
-      <button id="sendBtn" onclick="submitPrompt()" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-bold py-3 px-4 rounded-xl transition duration-200 flex items-center justify-center space-x-2">
+      <label class="block text-sm font-medium text-slate-300">Votre Prompt :</label>
+      <textarea id="promptInput" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm" placeholder="Posez une question technique, une idée, une analyse..."></textarea>
+      <button id="sendBtn" onclick="submitPrompt()" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-bold py-3 px-4 rounded-xl transition duration-200 flex items-center justify-center space-x-2 shadow-lg shadow-amber-500/10">
         <span>⚡ Générer la facture (__PRICE_SATS__ sats)</span>
       </button>
     </div>
@@ -193,7 +260,7 @@ RAW_HTML_TEMPLATE = """<!DOCTYPE html>
         <label class="block text-xs font-medium text-slate-300">Preuve de paiement (Payment Preimage) :</label>
         <div class="flex space-x-2">
           <input id="preimageInput" type="text" placeholder="ex: 4a2f8b9c..." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs font-mono text-slate-100 focus:ring-1 focus:ring-amber-500 focus:outline-none" />
-          <button onclick="unlockResponse()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-lg text-xs shrink-0 transition">
+          <button onclick="unlockResponse()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-lg text-xs shrink-0 transition shadow-md shadow-emerald-600/20">
             Débloquer l'IA
           </button>
         </div>
@@ -210,14 +277,29 @@ RAW_HTML_TEMPLATE = """<!DOCTYPE html>
       <div id="aiResponse" class="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap font-sans"></div>
     </div>
 
-    <div class="text-center text-xs text-slate-500 border-t border-slate-800/60 pt-4">
-      API Endpoint autonome : <code class="text-amber-400 font-mono">POST /v1/chat</code>
+    <div class="text-center text-xs text-slate-500 border-t border-slate-800/60 pt-4 flex justify-between items-center px-1">
+      <span>Endpoints : <code class="text-amber-400 font-mono">/v1/chat</code> · <code class="text-amber-400 font-mono">/v1/code</code> · <code class="text-amber-400 font-mono">/v1/crypto</code></span>
+      <a href="https://github.com/kouameaziz-dot/lightning-ai-proxy" target="_blank" class="hover:text-slate-300 underline">GitHub Docs</a>
     </div>
   </div>
 
   <script>
+    var currentMode = 'general';
     var currentPaymentHash = '';
     var currentPrompt = '';
+
+    function setMode(mode, placeholderText) {
+      currentMode = mode;
+      document.querySelectorAll('.mode-btn').forEach(function(btn) {
+        btn.className = 'mode-btn py-2 px-3 rounded-xl text-xs font-semibold border transition bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700';
+      });
+      var activeBtn = document.getElementById('btn-' + mode);
+      if (activeBtn) {
+        activeBtn.className = 'mode-btn py-2 px-3 rounded-xl text-xs font-semibold border transition bg-amber-500/10 text-amber-400 border-amber-500/40';
+      }
+      var input = document.getElementById('promptInput');
+      input.placeholder = placeholderText;
+    }
 
     function submitPrompt() {
       var prompt = document.getElementById('promptInput').value.trim();
@@ -231,7 +313,7 @@ RAW_HTML_TEMPLATE = """<!DOCTYPE html>
       fetch('/v1/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: prompt })
+        body: JSON.stringify({ prompt: prompt, mode: currentMode })
       })
       .then(function(res) { return res.json().then(function(data) { return { status: res.status, data: data }; }); })
       .then(function(resObj) {
@@ -275,6 +357,7 @@ RAW_HTML_TEMPLATE = """<!DOCTYPE html>
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt: currentPrompt,
+          mode: currentMode,
           payment_hash: currentPaymentHash,
           payment_preimage: preimage
         })
@@ -283,7 +366,7 @@ RAW_HTML_TEMPLATE = """<!DOCTYPE html>
       .then(function(resObj) {
         if (resObj.ok && resObj.data.status === 'success') {
           document.getElementById('aiResponse').innerText = resObj.data.response;
-          document.getElementById('modelBadge').innerText = resObj.data.model_used;
+          document.getElementById('modelBadge').innerText = resObj.data.model_used + ' (' + resObj.data.mode + ')';
           document.getElementById('resultSection').classList.remove('hidden');
           document.getElementById('invoiceSection').classList.add('hidden');
         } else {
@@ -305,12 +388,12 @@ async def home_view(request: Request):
     accept = request.headers.get("accept", "")
     if "application/json" in accept and "text/html" not in accept:
         return JSONResponse({
-            "service": "Lightning AI Proxy - L402 Gateway",
+            "service": "Lightning AI Proxy - L402 Suite",
             "status": "ONLINE ⚡",
             "network": "Bitcoin Lightning Network",
             "price": f"{PRICE_SATS} satoshis / prompt",
             "destination_wallet": LIGHTNING_ADDRESS,
-            "api_endpoint": "POST /v1/chat"
+            "endpoints": ["POST /v1/chat", "POST /v1/code", "POST /v1/crypto", "POST /v1/translate"]
         })
     html_rendered = RAW_HTML_TEMPLATE.replace("__PRICE_SATS__", str(PRICE_SATS)).replace("__LIGHTNING_ADDRESS__", LIGHTNING_ADDRESS)
     return HTMLResponse(content=html_rendered)
@@ -319,46 +402,19 @@ async def home_view(request: Request):
 @app.post("/api/v1/chat")
 @app.post("/chat")
 async def chat_api(req: ChatRequest):
-    if not req.payment_preimage:
-        real_invoice, p_hash = generate_real_lightning_invoice(PRICE_SATS)
-        if not real_invoice:
-            return JSONResponse(status_code=500, content={"detail": p_hash})
-        return JSONResponse(
-            status_code=402,
-            content={
-                "detail": {
-                    "status": "PAYMENT_REQUIRED",
-                    "message": f"Paiement réel de {PRICE_SATS} satoshis requis pour votre Wallet of Satoshi.",
-                    "recipient": LIGHTNING_ADDRESS,
-                    "payment_hash": p_hash,
-                    "lightning_invoice": real_invoice,
-                    "instruction": "Payez cette facture. Fournissez ensuite la 'payment_preimage' pour débloquer l'accès."
-                }
-            }
-        )
+    return handle_l402_inference(req, default_mode="general")
 
-    if not req.payment_hash:
-        return JSONResponse(status_code=400, content={"detail": "Le payment_hash d'origine est requis."})
+@app.post("/v1/code")
+@app.post("/api/v1/code")
+async def code_api(req: ChatRequest):
+    return handle_l402_inference(req, default_mode="code")
 
-    try:
-        calculated_hash = hashlib.sha256(bytes.fromhex(req.payment_preimage.strip())).hexdigest()
-    except Exception:
-        return JSONResponse(status_code=400, content={"detail": "Preimage hexadécimale invalide."})
+@app.post("/v1/crypto")
+@app.post("/api/v1/crypto")
+async def crypto_api(req: ChatRequest):
+    return handle_l402_inference(req, default_mode="crypto")
 
-    if calculated_hash.lower() != req.payment_hash.strip().lower():
-        return JSONResponse(
-            status_code=402,
-            content={"detail": "Preuve de paiement (preimage) invalide ! Les satoshis n'ont pas été reçus."}
-        )
-
-    model_used, reply = query_openrouter_direct(req.prompt)
-    if not model_used:
-        return JSONResponse(status_code=500, content={"detail": reply})
-
-    return {
-        "status": "success",
-        "satoshis_received": PRICE_SATS,
-        "destination_wallet": LIGHTNING_ADDRESS,
-        "model_used": model_used,
-        "response": reply
-    }
+@app.post("/v1/translate")
+@app.post("/api/v1/translate")
+async def translate_api(req: ChatRequest):
+    return handle_l402_inference(req, default_mode="translate")

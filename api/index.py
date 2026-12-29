@@ -134,7 +134,7 @@ class ChatRequest(BaseModel):
     payment_hash: Optional[str] = None
     payment_preimage: Optional[str] = None
 
-HTML_PAGE = f"""<!DOCTYPE html>
+RAW_HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="fr" class="dark">
 <head>
   <meta charset="UTF-8">
@@ -142,11 +142,8 @@ HTML_PAGE = f"""<!DOCTYPE html>
   <title>Lightning AI Proxy - Micro-SaaS L402</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script>
-    tailwind.config = {{ darkMode: 'class', theme: {{ extend: {{ colors: {{ lightning: '#f7931a' }} }} }} }}
-  </script>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4 font-sans">
   <div class="max-w-2xl w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
     <div class="flex items-center justify-between border-b border-slate-800 pb-4">
       <div class="flex items-center space-x-3">
@@ -160,7 +157,7 @@ HTML_PAGE = f"""<!DOCTYPE html>
         <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
           ● En ligne 24/7
         </span>
-        <p class="text-xs text-slate-400 mt-1">{PRICE_SATS} satoshis / prompt</p>
+        <p class="text-xs text-slate-400 mt-1">__PRICE_SATS__ satoshis / prompt</p>
       </div>
     </div>
 
@@ -168,27 +165,27 @@ HTML_PAGE = f"""<!DOCTYPE html>
       <label class="block text-sm font-medium text-slate-300">Votre Prompt IA :</label>
       <textarea id="promptInput" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm" placeholder="Posez une question technique, demandez un code, une analyse..."></textarea>
       <button id="sendBtn" onclick="submitPrompt()" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-bold py-3 px-4 rounded-xl transition duration-200 flex items-center justify-center space-x-2">
-        <span>⚡ Générer la facture ({PRICE_SATS} sats)</span>
+        <span>⚡ Générer la facture (__PRICE_SATS__ sats)</span>
       </button>
     </div>
 
     <div id="invoiceSection" class="hidden bg-slate-950 border border-amber-500/30 rounded-xl p-5 space-y-4">
       <div class="flex items-center justify-between">
         <span class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center">
-          <span class="animate-pulse mr-1.5">⚡</span> Facture Lightning Requise
+          ⚡ Facture Lightning Requise
         </span>
-        <span class="text-xs text-slate-400">Destination: {LIGHTNING_ADDRESS}</span>
+        <span class="text-xs text-slate-400 font-mono">__LIGHTNING_ADDRESS__</span>
       </div>
       
       <div class="flex flex-col sm:flex-row items-center gap-4">
         <div id="qrcode" class="p-2 bg-white rounded-lg shadow-md shrink-0"></div>
         <div class="space-y-2 w-full overflow-hidden">
-          <p class="text-xs text-slate-300">Scannez le QR Code avec votre wallet (Wallet of Satoshi, Phoenix, Strike...) ou copiez la facture :</p>
+          <p class="text-xs text-slate-300">Scannez le QR Code avec votre wallet ou copiez la facture :</p>
           <div class="flex items-center space-x-2">
             <input id="invoiceText" readonly class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs font-mono text-slate-300 truncate" />
             <button onclick="copyInvoice()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-medium shrink-0">Copier</button>
           </div>
-          <p class="text-[11px] text-slate-500">Dès que vous payez, collez ci-dessous la <strong>preimage</strong> (reçue dans l'historique de votre wallet) :</p>
+          <p class="text-[11px] text-slate-500">Après paiement, collez la <strong>preimage</strong> reçue :</p>
         </div>
       </div>
 
@@ -206,7 +203,7 @@ HTML_PAGE = f"""<!DOCTYPE html>
     <div id="resultSection" class="hidden bg-slate-950 border border-emerald-500/30 rounded-xl p-5 space-y-3">
       <div class="flex items-center justify-between border-b border-slate-800 pb-2">
         <span class="text-xs font-bold text-emerald-400 flex items-center">
-          ✓ Réponse IA Débloquée ({PRICE_SATS} satoshis reçus)
+          ✓ Réponse IA Débloquée (__PRICE_SATS__ satoshis reçus)
         </span>
         <span id="modelBadge" class="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-400 font-mono"></span>
       </div>
@@ -214,85 +211,88 @@ HTML_PAGE = f"""<!DOCTYPE html>
     </div>
 
     <div class="text-center text-xs text-slate-500 border-t border-slate-800/60 pt-4">
-      API Endpoint autonome : <code class="text-amber-400/90 font-mono">POST /v1/chat</code>
+      API Endpoint autonome : <code class="text-amber-400 font-mono">POST /v1/chat</code>
     </div>
   </div>
 
   <script>
-    let currentPaymentHash = '';
-    let currentPrompt = '';
+    var currentPaymentHash = '';
+    var currentPrompt = '';
 
-    async function submitPrompt() {
-      const prompt = document.getElementById('promptInput').value.trim();
+    function submitPrompt() {
+      var prompt = document.getElementById('promptInput').value.trim();
       if (!prompt) return alert('Veuillez entrer un prompt.');
       currentPrompt = prompt;
 
-      const btn = document.getElementById('sendBtn');
+      var btn = document.getElementById('sendBtn');
       btn.disabled = true;
       btn.innerText = '⚡ Création de la facture Lightning...';
 
-      try {
-        const res = await fetch('/v1/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: prompt })
-        });
-        const data = await res.json();
-        if (res.status === 402 && data.detail) {
-          const l402 = data.detail;
+      fetch('/v1/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: prompt })
+      })
+      .then(function(res) { return res.json().then(function(data) { return { status: res.status, data: data }; }); })
+      .then(function(resObj) {
+        if (resObj.status === 402 && resObj.data.detail) {
+          var l402 = resObj.data.detail;
           currentPaymentHash = l402.payment_hash;
           document.getElementById('invoiceText').value = l402.lightning_invoice;
           
-          const qrDiv = document.getElementById('qrcode');
+          var qrDiv = document.getElementById('qrcode');
           qrDiv.innerHTML = '';
           new QRCode(qrDiv, { text: l402.lightning_invoice.toUpperCase(), width: 140, height: 140 });
 
           document.getElementById('invoiceSection').classList.remove('hidden');
           document.getElementById('resultSection').classList.add('hidden');
         } else {
-          alert('Erreur: ' + JSON.stringify(data));
+          alert('Erreur: ' + JSON.stringify(resObj.data));
         }
-      } catch (err) {
+      })
+      .catch(function(err) {
         alert('Erreur réseau: ' + err.message);
-      } finally {
+      })
+      .finally(function() {
         btn.disabled = false;
-        btn.innerText = '⚡ Générer la facture ({PRICE_SATS} sats)';
-      }
+        btn.innerText = '⚡ Générer la facture (__PRICE_SATS__ sats)';
+      });
     }
 
     function copyInvoice() {
-      const inv = document.getElementById('invoiceText');
+      var inv = document.getElementById('invoiceText');
       inv.select();
       navigator.clipboard.writeText(inv.value);
       alert('Facture copiée dans le presse-papier !');
     }
 
-    async function unlockResponse() {
-      const preimage = document.getElementById('preimageInput').value.trim();
+    function unlockResponse() {
+      var preimage = document.getElementById('preimageInput').value.trim();
       if (!preimage) return alert('Veuillez entrer la preimage de paiement.');
 
-      try {
-        const res = await fetch('/v1/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt: currentPrompt,
-            payment_hash: currentPaymentHash,
-            payment_preimage: preimage
-          })
-        });
-        const data = await res.json();
-        if (res.ok && data.status === 'success') {
-          document.getElementById('aiResponse').innerText = data.response;
-          document.getElementById('modelBadge').innerText = data.model_used;
+      fetch('/v1/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: currentPrompt,
+          payment_hash: currentPaymentHash,
+          payment_preimage: preimage
+        })
+      })
+      .then(function(res) { return res.json().then(function(data) { return { ok: res.ok, data: data }; }); })
+      .then(function(resObj) {
+        if (resObj.ok && resObj.data.status === 'success') {
+          document.getElementById('aiResponse').innerText = resObj.data.response;
+          document.getElementById('modelBadge').innerText = resObj.data.model_used;
           document.getElementById('resultSection').classList.remove('hidden');
           document.getElementById('invoiceSection').classList.add('hidden');
         } else {
-          alert('Erreur de validation: ' + (data.detail || JSON.stringify(data)));
+          alert('Erreur de validation: ' + (resObj.data.detail || JSON.stringify(resObj.data)));
         }
-      } catch (err) {
+      })
+      .catch(function(err) {
         alert('Erreur: ' + err.message);
-      }
+      });
     }
   </script>
 </body>
@@ -312,7 +312,8 @@ async def home_view(request: Request):
             "destination_wallet": LIGHTNING_ADDRESS,
             "api_endpoint": "POST /v1/chat"
         })
-    return HTMLResponse(content=HTML_PAGE)
+    html_rendered = RAW_HTML_TEMPLATE.replace("__PRICE_SATS__", str(PRICE_SATS)).replace("__LIGHTNING_ADDRESS__", LIGHTNING_ADDRESS)
+    return HTMLResponse(content=html_rendered)
 
 @app.post("/v1/chat")
 @app.post("/api/v1/chat")

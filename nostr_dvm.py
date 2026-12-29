@@ -1,6 +1,6 @@
 """
-⚡ Lightning AI - Nostr Data Vending Machine (NIP-90 Worker)
-Écoute les requêtes IA sur les relais Nostr, calcule les réponses et encaisse les satoshis.
+⚡ Lightning AI - Nostr Data Vending Machine (NIP-90 + NIP-89)
+Version Cloud optimisée pour GitHub Actions 24/7.
 """
 
 import os
@@ -11,20 +11,20 @@ import ssl
 import hashlib
 import requests
 import threading
-from typing import Optional, Dict, Any
+from typing import Optional
 import websocket
 
 LIGHTNING_ADDRESS = os.getenv("LIGHTNING_ADDRESS", "hoggishutopia87@walletofsatoshi.com")
 PRICE_SATS = int(os.getenv("PRICE_SATS", "21"))
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
 
+# Relais Nostr fiables
 RELAYS = [
-    "wss://relay.damus.io",
     "wss://nos.lol",
-    "wss://relay.primal.net"
+    "wss://relay.primal.net",
+    "wss://purplerelay.com"
 ]
 
-# --- Cryptographie Pure-Python BIP-340 Schnorr (secp256k1) ---
 P_SECP = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
 N_SECP = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BB5BF56BE3F27D685
 G_SECP = (
@@ -77,17 +77,9 @@ def schnorr_sign(msg_bytes: bytes, priv_int: int) -> str:
     s = (k + e * d) % N_SECP
     return (R[0].to_bytes(32, "big") + s.to_bytes(32, "big")).hex()
 
-# --- Gestion des Clés Nostr de votre DVM ---
-KEY_FILE = "dvm_key.hex"
-if os.path.exists(KEY_FILE):
-    with open(KEY_FILE, "r") as f:
-        DVM_PRIVKEY_HEX = f.read().strip()
-else:
-    DVM_PRIVKEY_HEX = os.urandom(32).hex()
-    with open(KEY_FILE, "w") as f:
-        f.write(DVM_PRIVKEY_HEX)
-
-DVM_PRIVKEY_INT = int(DVM_PRIVKEY_HEX, 16) % N_SECP
+# Clé DVM déterministe basée sur l'adresse Lightning pour cohérence
+DVM_SEED = hashlib.sha256(f"dvm_{LIGHTNING_ADDRESS}".encode()).hexdigest()
+DVM_PRIVKEY_INT = int(DVM_SEED, 16) % N_SECP
 DVM_PUBKEY_HEX = get_pubkey(DVM_PRIVKEY_INT)
 
 def create_signed_event(kind: int, content: str, tags: list = None) -> dict:
@@ -106,7 +98,6 @@ def create_signed_event(kind: int, content: str, tags: list = None) -> dict:
         "sig": sig
     }
 
-# --- Facturation Lightning (LNURL-Pay) ---
 def get_lightning_invoice(amount_sats: int) -> Optional[str]:
     try:
         user, domain = LIGHTNING_ADDRESS.strip().split("@")
@@ -119,7 +110,6 @@ def get_lightning_invoice(amount_sats: int) -> Optional[str]:
         pass
     return None
 
-# --- Inférence IA Gratuite ---
 def query_ai(prompt: str) -> str:
     try:
         models = ["meta-llama/llama-3.2-3b-instruct:free", "google/gemini-2.0-flash-exp:free"]
@@ -145,7 +135,6 @@ def query_ai(prompt: str) -> str:
         return f"Erreur de traitement: {str(e)}"
     return "Service temporairement indisponible."
 
-# --- Gestionnaire de Jobs Nostr ---
 processed_jobs = set()
 
 def handle_dvm_request(ws, event: dict):
@@ -157,27 +146,23 @@ def handle_dvm_request(ws, event: dict):
     prompt = event.get("content", "").strip()
     kind = event.get("kind")
     
-    print(f"\n⚡ [JOB REÇU] Kind {kind} de {sender[:8]}... : '{prompt[:40]}...'")
+    print(f"\n⚡ [JOB REÇU SUR NOSTR] Kind {kind} de {sender[:8]}... : '{prompt[:50]}...'")
 
-    # 1. Envoi du Feedback (Traitement en cours + Facture Lightning)
     invoice = get_lightning_invoice(PRICE_SATS)
     feedback_tags = [
         ["e", event_id],
         ["p", sender],
-        ["status", "payment-required" if invoice else "processing"]
+        ["status", "processing"]
     ]
     if invoice:
         feedback_tags.append(["amount", str(PRICE_SATS * 1000), invoice])
         feedback_tags.append(["bolt11", invoice])
 
-    feedback_event = create_signed_event(7000, f"Traitement en cours ({PRICE_SATS} sats requis)", feedback_tags)
-    ws.send(json.dumps(["EVENT", feedback_event]))
+    ws.send(json.dumps(["EVENT", create_signed_event(7000, f"Traitement en cours ({PRICE_SATS} sats)", feedback_tags)]))
 
-    # 2. Exécution de l'IA
     ai_response = query_ai(prompt if prompt else "Bonjour")
-    print(f"🤖 [IA RÉPONSE GÉNÉRÉE] : '{ai_response[:60]}...'")
+    print(f"🤖 [RÉPONSE IA PRÊTE] : '{ai_response[:60]}...'")
 
-    # 3. Publication du Résultat NIP-90 (Kind 6050 pour Text Gen, ou Kind 6000)
     result_kind = kind + 1000 if 5000 <= kind < 6000 else 6000
     result_tags = [
         ["e", event_id],
@@ -187,63 +172,78 @@ def handle_dvm_request(ws, event: dict):
     if invoice:
         result_tags.append(["bolt11", invoice])
 
-    result_event = create_signed_event(result_kind, ai_response, result_tags)
-    ws.send(json.dumps(["EVENT", result_event]))
-    print(f"✅ [RÉSULTAT ENVOYÉ] Facture {PRICE_SATS} sats attachée vers {LIGHTNING_ADDRESS}")
+    ws.send(json.dumps(["EVENT", create_signed_event(result_kind, ai_response, result_tags)]))
+    print(f"✅ [RÉSULTAT DÉLIVRÉ] Facture {PRICE_SATS} sats envoyée au client !")
 
-def publish_dvm_profile(ws):
-    metadata = {
+def announce_dvm(ws):
+    meta = {
         "name": "Lightning AI DVM",
-        "about": f"Autonomous NIP-90 AI DVM. Pay-per-job ({PRICE_SATS} sats). Powered by Bitcoin Lightning.",
-        "lud16": LIGHTNING_ADDRESS,
-        "nip05": ""
+        "about": f"Autonomous Cloud AI Worker. 21 sats/job.",
+        "lud16": LIGHTNING_ADDRESS
     }
-    profile_event = create_signed_event(0, json.dumps(metadata))
-    ws.send(json.dumps(["EVENT", profile_event]))
+    ws.send(json.dumps(["EVENT", create_signed_event(0, json.dumps(meta))]))
 
-def run_worker(relay_url: str):
-    while True:
+    dvm_announcement = {
+        "name": "Lightning AI Proxy DVM",
+        "about": "Autonomous NIP-90 LLM inference provider.",
+        "nip90": {"k": [5000, 5050]}
+    }
+    tags = [
+        ["d", "lightning-ai-dvm"],
+        ["k", "5000"],
+        ["k", "5050"],
+        ["p", DVM_PUBKEY_HEX]
+    ]
+    ws.send(json.dumps(["EVENT", create_signed_event(31990, json.dumps(dvm_announcement), tags)]))
+
+def run_worker(relay_url: str, stop_time: float):
+    while time.time() < stop_time:
+        ws = None
         try:
-            print(f"🌐 Connexion au relais {relay_url}...")
-            ws = websocket.create_connection(relay_url, timeout=10, sslopt={"cert_reqs": ssl.CERT_NONE})
+            ws = websocket.WebSocket(sslopt={"cert_reqs": ssl.CERT_NONE})
+            ws.settimeout(60)
+            ws.connect(relay_url)
             
-            publish_dvm_profile(ws)
-            
-            # Écoute des requêtes NIP-90 (Text Gen 5050, Text Proc 5000, Mentions)
-            sub_req = ["REQ", "dvm_sub", {
+            announce_dvm(ws)
+            print(f"📢 [DVM CONNECTÉE] Relais {relay_url} actif.")
+
+            sub_req = ["REQ", "dvm_listen", {
                 "kinds": [5000, 5050],
-                "since": int(time.time()) - 60
+                "since": int(time.time()) - 30
             }]
             ws.send(json.dumps(sub_req))
-            print(f"👂 [ÉCOUTE ACTIVE] Relais {relay_url} prêt à recevoir des jobs.")
 
-            while True:
-                msg = ws.recv()
-                data = json.loads(msg)
-                if data[0] == "EVENT" and len(data) >= 3:
-                    event = data[2]
-                    threading.Thread(target=handle_dvm_request, args=(ws, event), daemon=True).start()
+            while time.time() < stop_time:
+                try:
+                    msg = ws.recv()
+                    if not msg: continue
+                    data = json.loads(msg)
+                    if data[0] == "EVENT" and len(data) >= 3:
+                        threading.Thread(target=handle_dvm_request, args=(ws, data[2]), daemon=True).start()
+                except websocket.WebSocketTimeoutException:
+                    ws.ping()
         except Exception as e:
-            print(f"⚠️ Déconnexion de {relay_url} ({e}). Reconnexion dans 10s...")
             time.sleep(10)
 
 if __name__ == "__main__":
+    # Tourne pendant 4h50 puis passe le relais au job suivant sur GitHub Actions
+    RUN_DURATION = 4 * 3600 + 50 * 60
+    stop_at = time.time() + RUN_DURATION
+
     print("=" * 65)
-    print(f"⚡ NOSTR DATA VENDING MACHINE (NIP-90) DÉMARRÉE")
-    print(f"🎯 Portefeuille Récepteur : {LIGHTNING_ADDRESS}")
-    print(f"🔑 Clé Publique DVM (Hex)  : {DVM_PUBKEY_HEX}")
-    print(f"💰 Tarif par Job IA        : {PRICE_SATS} Satoshis")
+    print("⚡ NOSTR DVM CLOUD RUNNER DÉMARRÉ (24/7 AUTONOME)")
+    print(f"🎯 Portefeuille : {LIGHTNING_ADDRESS}")
+    print(f"🔑 Clé Publique  : {DVM_PUBKEY_HEX}")
+    print(f"⏳ Session Cloud : 4h50 (Relais automatique)")
     print("=" * 65)
 
-    # Lancement des écouteurs en parallèle sur les relais
     threads = []
     for r in RELAYS:
-        t = threading.Thread(target=run_worker, args=(r,), daemon=True)
+        t = threading.Thread(target=run_worker, args=(r, stop_at), daemon=True)
         t.start()
         threads.append(t)
 
-    try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        print("\nArrêt du Worker DVM.")
+    while time.time() < stop_at:
+        time.sleep(5)
+
+    print("\n🔄 Rotation de session Cloud terminée. Le prochain runner prend le relais.")

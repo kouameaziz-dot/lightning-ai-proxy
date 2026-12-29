@@ -1,0 +1,38 @@
+name: ⚡ Nostr NIP-90 DVM Cloud Worker
+
+on:
+  schedule:
+    # Redémarrage automatique toutes les 5 heures pour maintenir une disponibilité permanente
+    - cron: '0 */5 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  run-dvm-worker:
+    name: Autonomous Nostr DVM AI Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+
+    steps:
+      - name: 📥 Récupération du code
+        uses: actions/checkout@v4
+
+      - name: 🐍 Configuration Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 📦 Installation des dépendances
+        run: |
+          pip install --upgrade pip
+          pip install requests websocket-client
+
+      - name: ⚡ Lancement du Worker Nostr DVM (Encaissement Satoshis)
+        env:
+          LIGHTNING_ADDRESS: "hoggishutopia87@walletofsatoshi.com"
+          PRICE_SATS: "21"
+          OPENROUTER_API_KEY: ""
+        run: |
+          python nostr_dvm.py

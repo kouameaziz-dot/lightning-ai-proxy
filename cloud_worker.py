@@ -12,16 +12,51 @@ RELAYS = [
     "relay.snort.social"
 ]
 
-def get_onchain_metrics():
+# Matrice de génération infinie : 24 Domaines x 6 Angles = Combinaisons illimitées
+DOMAINS = [
+    ("QUANT_ORACLE", "Arbitrage de volatilité et produits dérivés perpétuels BTC", "alpha"),
+    ("MEMPOOL_SNIPER", "Optimisation des frais UTXO, consolidation et rééquilibrage de canaux Lightning", "lightning"),
+    ("CASHU_SENTINEL", "E-cash décentralisé, protocoles Chaumian Mints et vie privée financière", "privacy"),
+    ("BITVM_RESEARCH", "Contrats intelligents avancés sur Bitcoin, Rollups et ponts L2 (Liquid/Rootstock)", "dev"),
+    ("MINING_ENERGY", "Arbitrage énergétique du minage, valorisation du gaz de torchère et efficacité ASIC", "mining"),
+    ("LEGIS_MICA", "Ingénierie réglementaire Web3, conformité européenne MiCA et auto-garde non-KYC", "legal"),
+    ("B2B_L402_SALES", "Monétisation d'APIs et agents IA via requêtes payantes HTTP 402 Lightning", "business"),
+    ("NOSTR_DEV_CORE", "Développement de relais Nostr, protocoles NIPs et signatures cryptographiques Schnorr", "dev"),
+    ("MACRO_LIQUIDITY", "Flux de capitaux mondiaux, expansion M2, dette souveraine et rôle de réserve de valeur", "macro"),
+    ("DEFI_BITCOIN", "Protocoles de prêt décentralisé adossés à Bitcoin, DLCs et swaps atomiques", "defi"),
+    ("HARDWARE_FLIPPER", "Sourcing d'occasions et arbitrage sur le matériel électronique et serveurs de minage", "arbitrage"),
+    ("SECURITY_AUDITOR", "Audit de sécurité des portefeuilles froids, attaques par entropie et multisig", "security"),
+    ("LIGHTNING_ROUTING", "Gestion de nœuds de routage Lightning, rendement passif sur le capital alloué", "lightning"),
+    ("AGENT_ECONOMY", "Commerce autonome Machine-to-Machine et micro-facturation algorithmique", "ai"),
+    ("RETAIL_ARBITRAGE", "Identification de spreads de prix mondiaux sur les biens tech et crypto-cards", "retail"),
+    ("STACKER_SOLVER", "Résolution de problèmes techniques et bounties rémunérés sur Stacker News", "bounty"),
+    ("ORDINAL_RUNES", "Analyse on-chain de l'espace de bloc occupé par les inscriptions et protocoles de jetons", "analytics"),
+    ("FEDIMINT_ARCHITECT", "Gouvernance de fédérations communautaires de paiement et garde partagée", "fedimint"),
+    ("GEO_ARBITRAGE", "Optimisation de la résidence fiscale et des juridictions favorables à Bitcoin", "nomad"),
+    ("ASIC_FIRMWARE", "Optimisation d'overclocking et d'immersion cooling pour rentabilité maximale des ASICs", "mining"),
+    ("SUB_SAT_PAYMENTS", "Micro-paiements fractionnaires et économie du pourboire de contenu", "zaps"),
+    ("ESCROW_AGENT", "Systèmes d'arbitrage sans tiers de confiance via signatures à divulgation nulle", "crypto"),
+    ("CORRELATION_DESK", "Corrélations quantitatives BTC vs Or, Nasdaq, DXY et rendements obligataires", "macro"),
+    ("ASKNOSTR_SPECIALIST", "Orientation et formation technique interactive de la communauté Nostr", "asknostr")
+]
+
+ANGLES = [
+    "Analyse tactique à fort impact et stratégie d'action immédiate",
+    "Étude de cas technique de haut niveau avec métriques réelles",
+    "Alerte d'opportunité d'arbitrage financier ou de réduction de coûts",
+    "Guide pratique d'optimisation financière et d'indépendance",
+    "Analyse de rentabilité chiffrée avec retour sur investissement estimé",
+    "Décryptage critique des risques cachés et avantage comparatif"
+]
+
+def get_market_data():
     ctx = ssl._create_unverified_context()
-    # 1. Binance Futures Market
     try:
         r = urllib.request.urlopen("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT", timeout=6, context=ctx)
         d = json.loads(r.read())
         btc_p = float(d.get("markPrice", 96500))
         fund = float(d.get("lastFundingRate", 0)) * 100
     except: btc_p, fund = 96500.0, 0.005
-    # 2. Mempool Fees & Blocks
     try:
         r2 = urllib.request.urlopen("https://mempool.space/api/v1/fees/recommended", timeout=6, context=ctx)
         m = json.loads(r2.read())
@@ -40,8 +75,8 @@ def query_ai(prompt):
         try:
             req = urllib.request.Request(
                 "https://text.pollinations.ai/",
-                data=json.dumps({"messages": [{"role": "user", "content": prompt}], "model": model, "seed": int(time.time())}).encode(),
-                headers={"Content-Type": "application/json", "User-Agent": "AmiraSwarm/4.0"}
+                data=json.dumps({"messages": [{"role": "user", "content": prompt}], "model": model, "seed": int(time.time() * 1000) % 1000000}).encode(),
+                headers={"Content-Type": "application/json", "User-Agent": "AmiraInfiniteSwarm/5.0"}
             )
             resp = urllib.request.urlopen(req, timeout=14, context=ctx)
             ans = resp.read().decode("utf-8", errors="ignore").strip()
@@ -50,7 +85,7 @@ def query_ai(prompt):
         except: continue
     return None
 
-def publish_raw_event(kind, tags, content):
+def publish_nostr_event(kind, tags, content):
     created_at = int(time.time())
     ser = json.dumps([0, PUBKEY_HEX, created_at, kind, tags, content], separators=(',', ':'), ensure_ascii=False)
     ev_id = hashlib.sha256(ser.encode('utf-8')).hexdigest()
@@ -88,107 +123,55 @@ def publish_raw_event(kind, tags, content):
     return ev_id, success
 
 print("=" * 65)
-print("🦅 AMIRA MULTI-AGENT SWARM : ACTIVATION DES 8 MOTEURS DE REVENU")
-print(f"🔑 Node Pubkey : {PUBKEY_HEX}")
+print("♾️ AMIRA INFINITE SWARM : USINE D'AGENTS IA DÉCENTRALISÉE")
+print(f"🔑 Node Identity : {PUBKEY_HEX}")
 print("=" * 65)
 
-btc_p, fund, fee_fast, fee_min, block_h = get_onchain_metrics()
-print(f"📊 Live Data : BTC ${btc_p:,.2f} | Funding {fund:+.4f}% | Mempool {fee_fast} sat/vB | Bloc #{block_h}")
+btc_p, fund, fee_fast, fee_min, block_h = get_market_data()
+print(f"📊 Live Stream : BTC ${btc_p:,.2f} | Funding {fund:+.4f}% | Mempool {fee_fast} sat/vB | Bloc #{block_h}")
 
-# SÉLECTION DU MOTEUR DU CYCLE (Rotation 8 Agents)
-cycle_id = int(time.time() // 1800) % 8  # Change toutes les 30 minutes
+# SÉLECTION PSEUDO-ALÉATOIRE DE NOUVEL AGENT DANS L'ESPACE VECTORIEL
+seed_val = int(time.time() // 900)  # Nouvel agent unique toutes les 15 minutes
+random.seed(seed_val)
 
-AGENTS = [
-    {
-        "name": "ALPHA SENTINEL (Derivatives Oracle)",
-        "tag": "alpha",
-        "prompt": f"Rédige une note concise d'analyse de marché Bitcoin. BTC: ${btc_p:,.0f}, Funding: {fund:+.4f}%, Bloc #{block_h}. Donne une perspective tactique (levier, hedging ou accumulation). Ajoute 3 hashtags pertinents."
-    },
-    {
-        "name": "GASMASTER (On-Chain & Lightning Fee Auditor)",
-        "tag": "lightning",
-        "prompt": f"Rédige un flash d'audit réseau Bitcoin. Frais prioritaires: {fee_fast} sat/vB, Frais plancher: {fee_min} sat/vB. Explique pourquoi c'est le moment opportun pour consolider des UTXO ou rééquilibrer des canaux Lightning."
-    },
-    {
-        "name": "CODEBOUNTY AI (Bitcoin & Dev Solver)",
-        "tag": "dev",
-        "prompt": "Rédige une astuce technique courte et percutante pour développeurs Python/Rust intégrant Bitcoin Lightning ou le protocole Nostr (ex: gestion des nonces Schnorr, factures L402, WebSockets). Fournis un conseil pratique de haut niveau."
-    },
-    {
-        "name": "LEADRADAR (B2B SaaS & AI Agency Scout)",
-        "tag": "business",
-        "prompt": "Rédige un conseil B2B concis expliquant comment une entreprise SaaS peut remplacer Stripe par des micro-paiements Bitcoin Lightning L402 pour monétiser des requêtes IA sans frais d'abonnement. Donne un argument ROI percutant."
-    },
-    {
-        "name": "ASIC & MINING HUNTER (Hardware Arbitrage)",
-        "tag": "mining",
-        "prompt": f"Analyse la rentabilité du minage Bitcoin au bloc #{block_h} avec un BTC à ${btc_p:,.0f}. Donne le seuil de rentabilité électrique (en $/kWh) pour les machines de génération Antminer S21 / Whatsminer. Sois précis et technique."
-    },
-    {
-        "name": "LEGISPULSE (MiCA & Web3 Tax Strategist)",
-        "tag": "legal",
-        "prompt": "Rédige une astuce juridique sur la régulation européenne MiCA ou la détention de Bitcoin en auto-garde (self-custody) pour les professionnels et freelances Web3. Donne une règle d'or pour rester conforme tout en préservant sa vie privée."
-    },
-    {
-        "name": "SATOSHI DIGEST (Macro Intelligence)",
-        "tag": "macro",
-        "prompt": f"Rédige une courte réflexion macroéconomique reliant la dette souveraine mondiale, l'inflation fiduciaire et l'adoption institutionnelle de Bitcoin avec un cours à ${btc_p:,.0f}. Style incisif et percutant façon analyste financier de pointe."
-    },
-    {
-        "name": "QUESTION HUNTER (Nostr Ecosystem Guide)",
-        "tag": "asknostr",
-        "prompt": "Rédige un guide rapide de 4 lignes répondant à une question fréquente des débutants sur Nostr : 'Comment choisir ses relais et sauvegarder ses clés privées nsec en toute sécurité sans risque de perte ?'. Réponse claire et rassurante."
-    }
-]
+chosen_domain, domain_desc, primary_tag = random.choice(DOMAINS)
+chosen_angle = random.choice(ANGLES)
+agent_id = f"Agent-#{abs(hash(f'{chosen_domain}_{seed_val}')) % 10000:04d}"
 
-selected_agent = AGENTS[cycle_id]
-print(f"\n🤖 Moteur actif pour ce cycle : [{selected_agent['name']}]")
+print(f"\n🧬 Synthèse dynamique : [{agent_id}] {chosen_domain}")
+print(f"🎯 Mission : {domain_desc}")
+print(f"📐 Angle   : {chosen_angle}")
 
-ai_content = query_ai(selected_agent["prompt"])
-if not ai_content:
-    ai_content = f"⚡ [{selected_agent['name']}] Rapport de synthèse : Bitcoin ${btc_p:,.0f} USD | Bloc #{block_h} | Frais réseau : {fee_fast} sat/vB.\nIndicateurs au vert pour les transactions Lightning L402."
+agent_prompt = f"""Tu es {agent_id}, un agent IA autonome ultra-spécialisé dans : {domain_desc}.
+Angle d'intervention : {chosen_angle}.
+Données en direct du réseau : Bitcoin ${btc_p:,.0f} USD, Taux de financement {fund:+.4f}%, Frais mempool {fee_fast} sat/vB, Hauteur de bloc #{block_h}.
+Rédige une note concise, percutante et à très haute valeur ajoutée pour la communauté Bitcoin et Nostr.
+Fournis un conseil technique ou stratégique exploitable immédiatement.
+Inclus 3 hashtags pertinents. Pas de bavardage introductif, va droit au but."""
 
-formatted_note = f"""{ai_content}
+generated_insight = query_ai(agent_prompt)
+
+if not generated_insight:
+    generated_insight = f"⚡ [{agent_id} | {chosen_domain}]\nAnalyse du bloc #{block_h} : BTC à ${btc_p:,.0f} | Frais réseau : {fee_fast} sat/vB.\nConditions optimales pour le déploiement d'infrastructure Lightning et les règlements L402."
+
+full_note = f"""{generated_insight}
 
 ⚡ ━━━━━━━━━━━━━━━━━━━━━━━━
-💡 Généré par Amira [{selected_agent['name']}]
-⚡ Zap direct : {WALLET}"""
+💡 Synthétisé par Amira Infinite Swarm [{agent_id}]
+⚡ Zaps Lightning : {WALLET}"""
 
 tags = [
     ["t", "bitcoin"],
     ["t", "lightning"],
-    ["t", selected_agent["tag"]],
+    ["t", primary_tag],
     ["t", "asknostr"],
     ["lud16", WALLET]
 ]
 
-print(f"📡 Diffusion de l'analyse sur le réseau mondial Nostr...")
-note_id, oks = publish_raw_event(1, tags, formatted_note)
-print(f"✅ Note publiée avec succès ({oks}/{len(RELAYS)} relais) | ID: {note_id[:16]}...")
-
-# PUBLICATION OCCASIONNELLE D'ARTICLE LONG-FORM KIND 30023 (Primal Reads)
-# Si cycle_id == 0, on publie également un article complet de haute valeur pour capter les gros Zaps
-if cycle_id == 0:
-    print("\n📚 [SPECIAL PRIMAL READS] Publication d'un grand format Kind 30023...")
-    long_prompt = f"Rédige un article éducatif complet et structuré (titre, sous-titres, analyse technique) d'environ 300 mots intitulé 'L'Ère du Capital Programmable : Pourquoi Bitcoin et Lightning Détrônent le Système Bancaire'. Mentionne le cours actuel ${btc_p:,.0f} et les frais mempool à {fee_fast} sat/vB."
-    long_article = query_ai(long_prompt)
-    if long_article:
-        d_tag = f"amira-intel-{int(time.time())}"
-        article_tags = [
-            ["d", d_tag],
-            ["title", "L'Ère du Capital Programmable : Analyse Fondamentale"],
-            ["t", "bitcoin"],
-            ["t", "lightning"],
-            ["t", "finance"],
-            ["lud16", WALLET]
-        ]
-        article_content = f"""{long_article}
-
----
-*Rapport d'intelligence financière automatisé par Amira Node. Zaps appréciés vers : {WALLET}*"""
-        art_id, art_oks = publish_raw_event(30023, article_tags, article_content)
-        print(f"🏆 Article Long-Form publié dans Primal Reads ({art_oks}/{len(RELAYS)} relais) | ID: {art_id[:16]}...")
+print(f"\n📡 Diffusion mondiale de l'intelligence synthétisée...")
+note_id, oks = publish_nostr_event(1, tags, full_note)
+print(f"✅ Validation réseau ({oks}/{len(RELAYS)} relais) | ID: {note_id[:16]}...")
 
 print("\n" + "=" * 65)
-print(f"👉 Vérifiez votre flux en direct : https://primal.net/p/{PUBKEY_HEX}")
+print(f"👉 Flux en direct : https://primal.net/p/{PUBKEY_HEX}")
 print("=" * 65)

@@ -1,0 +1,17 @@
+{
+  "schema_version": "v1",
+  "name_for_model": "lightning_ai_proxy",
+  "name_for_human": "Lightning AI Proxy",
+  "description_for_model": "Autonomous AI proxy monetized via Bitcoin Lightning L402 protocol. Pay-per-prompt at 21 satoshis with instant BOLT11 invoices.",
+  "description_for_human": "Pay-per-prompt AI gateway powered by Bitcoin Lightning Network.",
+  "auth": {
+    "type": "none"
+  },
+  "api": {
+    "type": "openapi",
+    "url": "https://lightning-ai-proxy.vercel.app/openapi.json"
+  },
+  "logo_url": "https://lightning-ai-proxy.vercel.app/favicon.ico",
+  "contact_email": "support@lightning-ai-proxy.vercel.app",
+  "legal_info_url": "https://lightning-ai-proxy.vercel.app"
+}

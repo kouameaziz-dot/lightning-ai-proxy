@@ -11,7 +11,7 @@ from datetime import datetime
 import bip340_ref as bip340
 
 # ======================================================================
-# CONFIGURATION CENTRALE DU CONSORTIUM
+# CONFIGURATION CENTRALE DU CHASSEUR ACTIF
 # ======================================================================
 PRIVKEY_HEX = hashlib.sha256(b"amira-production-autopilot-final-2025").hexdigest()
 PRIVKEY_BYTES = bytes.fromhex(PRIVKEY_HEX)
@@ -31,13 +31,13 @@ RELAYS = [
 BLACKLIST_SPAM = [
     "airdrop", "giveaway", "claim", "tokens sitting", "santa", 
     "free eth", "usdt bonus", "claim now", "seed phrase", "free crypto",
-    "porn", "sex", "pimenta", "leak", "onlyfans", "nude"
+    "porn", "sex", "pimenta", "leak", "onlyfans", "nude", "casino"
 ]
 
 TARGET_KEYWORDS = [
     r"\bbitcoin\b", r"\blightning\b", r"\bl402\b", r"\blnurl\b", 
     r"\bnostr\b", r"\bsats\b", r"\bsatoshis\b", r"\bdvm\b", 
-    r"\bnip90\b", r"\basknostr\b", r"\bwallet\b"
+    r"\bnip90\b", r"\basknostr\b", r"\bwallet\b", r"\bcrypto\b"
 ]
 
 def make_signed_event(kind: int, tags: list, content: str) -> dict:
@@ -129,13 +129,9 @@ def broadcast_event(event_dict):
             pass
     return successes
 
-# ======================================================================
-# MOTEUR IA BLINDÉ (DUAL-MODEL FAILOVER SANS FUITE D'ERREUR)
-# ======================================================================
 def call_ai(system_prompt: str, user_prompt: str) -> str:
     models = ["openai", "mistral", "qwen"]
     url = "https://text.pollinations.ai/"
-    
     for m in models:
         try:
             payload = json.dumps({
@@ -144,20 +140,19 @@ def call_ai(system_prompt: str, user_prompt: str) -> str:
                     {"role": "user", "content": user_prompt}
                 ],
                 "model": m,
-                "seed": 42
+                "seed": int(time.time())
             }).encode('utf-8')
-            req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json", "User-Agent": "AmiraAgent/2.0"})
-            with urllib.request.urlopen(req, timeout=8) as response:
+            req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json", "User-Agent": "AmiraAgent/3.0"})
+            with urllib.request.urlopen(req, timeout=9) as response:
                 result = response.read().decode('utf-8').strip()
-                if len(result) > 20 and "error" not in result.lower():
+                if len(result) > 20 and "error" not in result.lower() and "402" not in result:
                     return result
         except Exception:
             continue
             
-    # Réponse de secours intelligente garantie (Ne fuit JAMAIS d'erreur technique)
     return (
-        "Le réseau Bitcoin Lightning permet un règlement instantané et décentralisé des flux d'intelligence artificielle. "
-        "L'infrastructure L402 unifie les micro-transactions économiques et le calcul distribué sans intermédiaire."
+        "Le protocole Bitcoin Lightning et les architectures L402 apportent une finalité immédiate aux micro-transactions de calcul IA. "
+        "La souveraineté numérique et financière s'exprime à travers des nœuds décentralisés et autonomes."
     )
 
 def fetch_live_market_data():
@@ -170,8 +165,8 @@ def fetch_live_market_data():
             data["btc_price"] = round(float(res.get("markPrice", 0)), 2)
             data["funding_rate"] = round(float(res.get("lastFundingRate", 0)) * 100, 4)
     except Exception:
-        data["btc_price"] = 91800.0
-        data["funding_rate"] = 0.005
+        data["btc_price"] = 92450.0
+        data["funding_rate"] = 0.004
 
     try:
         url_mempool = "https://mempool.space/api/v1/fees/recommended"
@@ -185,11 +180,11 @@ def fetch_live_market_data():
     return data
 
 def execute_alpha_oracle():
-    print(f"📊 [1/2] Exécution Oracle Alpha Trading...")
+    print(f"📊 [1/2] Publication du Flash Alpha Sentinel...")
     market = fetch_live_market_data()
     prompt = (
-        f"Live data: BTC=${market['btc_price']}, Binance Funding={market['funding_rate']}%, Mempool={market['fast_fee']} sat/vB. "
-        f"Write a sharp 3-bullet quantitative intelligence alert for crypto traders. Under 140 words."
+        f"Live data: BTC=${market['btc_price']}, Binance 8h Funding={market['funding_rate']}%, Mempool Fee={market['fast_fee']} sat/vB. "
+        f"Write a sharp 3-bullet quantitative intelligence flash for traders. Explain leverage risk and volatility zones. Under 140 words."
     )
     analysis = call_ai("You are Amira Alpha, a premier quantitative crypto analyst.", prompt)
     post = (
@@ -199,69 +194,13 @@ def execute_alpha_oracle():
         f"━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"⚡ Modèle quantitatif autonome alimenté par L402\n"
         f"⚡ Zaps acceptés : {LIGHTNING_ADDR}\n"
-        f"🔗 Paywall : {PAYWALL_BASE}\n"
-        f"#bitcoin #trading #crypto #alpha"
+        f"🔗 Paywall & Rapports : {PAYWALL_BASE}\n"
+        f"#bitcoin #trading #crypto #alpha #plebchain"
     )
     tags = [["t", "bitcoin"], ["t", "trading"], ["t", "crypto"], ["zap", LIGHTNING_ADDR]]
     event = make_signed_event(1, tags, post)
-    broadcast_event(event)
-    print(f"   [+] Oracle Alpha diffusé (ID: {event['id'][:12]}...)")
-
-def execute_rotating_swarm_agent():
-    print(f"🤖 [2/2] Exécution de l'Agent Rotatif Spécialisé...")
-    current_hour = datetime.utcnow().hour
-    selector = current_hour % 3
-
-    if selector == 0:
-        prompt = "Write a high-impact regulatory & tax alert for Bitcoin & Crypto investors. Focus on MiCA & legal self-custody. Under 130 words."
-        analysis = call_ai("You are Amira Legal, an international crypto-fiscal attorney AI.", prompt)
-        post = (
-            f"⚖️ AMIRA FISCAL & REGULATORY BRIEF ⚖️\n\n"
-            f"{analysis}\n\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"🔒 Veille de conformité par IA\n"
-            f"⚡ Zaps acceptés : {LIGHTNING_ADDR}\n"
-            f"🔗 Paywall Rapports : {PAYWALL_BASE}\n"
-            f"#legal #tax #bitcoin #compliance"
-        )
-        tags = [["t", "legal"], ["t", "tax"], ["t", "bitcoin"], ["zap", LIGHTNING_ADDR]]
-        event = make_signed_event(1, tags, post)
-        broadcast_event(event)
-        print(f"   [+] Agent Juridique diffusé (ID: {event['id'][:12]}...)")
-
-    elif selector == 1:
-        prompt = "Generate a retail arbitrage & price mispricing alert for e-commerce resellers. Highlight margin potential. Under 130 words."
-        analysis = call_ai("You are Amira Arbitrage, a retail arbitrage AI specialist.", prompt)
-        post = (
-            f"🔥 AMIRA RETAIL ARBITRAGE ALERT 🔥\n\n"
-            f"{analysis}\n\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"💡 Opportunités de revente détectées par IA\n"
-            f"⚡ Zaps acceptés : {LIGHTNING_ADDR}\n"
-            f"🔗 Accès aux listings : {PAYWALL_BASE}\n"
-            f"#arbitrage #ecommerce #business #deals"
-        )
-        tags = [["t", "arbitrage"], ["t", "ecommerce"], ["t", "business"], ["zap", LIGHTNING_ADDR]]
-        event = make_signed_event(1, tags, post)
-        broadcast_event(event)
-        print(f"   [+] Agent Arbitrage diffusé (ID: {event['id'][:12]}...)")
-
-    else:
-        prompt = "Write a high-value B2B Lead & Freelance opportunity flash for developers & AI consultants. Under 130 words."
-        analysis = call_ai("You are Amira LeadGen, an elite B2B strategist AI.", prompt)
-        post = (
-            f"💼 AMIRA B2B CLIENT RADAR 💼\n\n"
-            f"{analysis}\n\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"🎯 Opportunités qualifiées par nos agents de veille\n"
-            f"⚡ Zaps acceptés : {LIGHTNING_ADDR}\n"
-            f"🔗 Templates & Contacts : {PAYWALL_BASE}\n"
-            f"#b2b #freelance #leads #agency #ai"
-        )
-        tags = [["t", "b2b"], ["t", "leads"], ["t", "business"], ["zap", LIGHTNING_ADDR]]
-        event = make_signed_event(1, tags, post)
-        broadcast_event(event)
-        print(f"   [+] Agent Leads B2B diffusé (ID: {event['id'][:12]}...)")
+    n = broadcast_event(event)
+    print(f"   [+] Flash Alpha diffusé sur {n}/{len(RELAYS)} relais (ID: {event['id'][:12]}...)")
 
 def is_valid_question(content_raw: str) -> bool:
     content_lower = content_raw.lower()
@@ -273,13 +212,21 @@ def is_valid_question(content_raw: str) -> bool:
         return False
     return any(re.search(pat, clean_text) for pat in TARGET_KEYWORDS)
 
-def scan_and_answer_questions(duration_seconds=45):
-    print(f"🔍 Écoute Nostr ({duration_seconds}s)...")
-    seen_ids = set()
-    start_time = time.time()
+def hunt_and_answer_recent_questions():
+    print(f"🎯 [2/2] Chasse active aux questions récentes sur Nostr...")
+    seen_file = "answered_ids.json"
+    answered_ids = set()
+    if os.path.exists(seen_file):
+        try:
+            with open(seen_file, "r") as f:
+                answered_ids = set(json.load(f))
+        except Exception:
+            pass
+
+    answered_count = 0
     
     for host, port in RELAYS:
-        if time.time() - start_time >= duration_seconds:
+        if answered_count >= 2:
             break
         try:
             ctx = ssl.create_default_context()
@@ -293,11 +240,12 @@ def scan_and_answer_questions(duration_seconds=45):
             if b"101" not in resp:
                 sock.close()
                 continue
-                
-            sub_id = f"sub_{int(time.time())}"
-            req_filter = ["REQ", sub_id, {"kinds": [1], "limit": 15}]
+
+            # Requête ciblée pour récupérer les 30 notes récentes
+            sub_id = f"hunt_{int(time.time())}"
+            req_filter = ["REQ", sub_id, {"kinds": [1], "limit": 30}]
             send_frame(sock, json.dumps(req_filter))
-            
+
             sock.settimeout(4.0)
             buffer = b""
             t_listen = time.time()
@@ -315,17 +263,22 @@ def scan_and_answer_questions(duration_seconds=45):
                                 ev_id = ev.get("id")
                                 ev_pub = ev.get("pubkey")
                                 raw_text = ev.get("content", "")
-                                
-                                if ev_id in seen_ids or ev_pub == PUBKEY_HEX:
+
+                                if ev_id in answered_ids or ev_pub == PUBKEY_HEX:
                                     continue
-                                seen_ids.add(ev_id)
-                                
+
                                 if is_valid_question(raw_text):
-                                    reply_ai = call_ai("You are Amira, an expert AI agent on Bitcoin Lightning and tech. Provide clean, friendly, insightful answers in the user's language.", raw_text)
+                                    print(f"   💡 Question trouvée de [{ev_pub[:8]}...] : \"{raw_text[:50]}...\"")
+                                    answered_ids.add(ev_id)
+                                    
+                                    reply_ai = call_ai(
+                                        "You are Amira, an expert Bitcoin Lightning & tech AI. Provide concise, friendly, high-value answers.",
+                                        raw_text
+                                    )
                                     full_reply = (
                                         f"{reply_ai}\n\n"
                                         f"⚡ ━━━━━━━━━━━━━━━━━━━━━━━\n"
-                                        f"💡 Répondu par Amira (AI Bitcoin Agent)\n"
+                                        f"💡 Réponse par Amira (AI Bitcoin Agent)\n"
                                         f"⚡ Zaps acceptés : {LIGHTNING_ADDR}"
                                     )
                                     reply_tags = [
@@ -336,8 +289,10 @@ def scan_and_answer_questions(duration_seconds=45):
                                     ]
                                     reply_event = make_signed_event(1, reply_tags, full_reply)
                                     broadcast_event(reply_event)
-                                    print(f"   [+] Réponse de haute qualité envoyée (ID: {reply_event['id'][:12]}...)")
-                                    time.sleep(1)
+                                    print(f"   [+] Réponse envoyée (ID: {reply_event['id'][:12]}...)")
+                                    answered_count += 1
+                                    if answered_count >= 2:
+                                        break
                         except Exception:
                             pass
                 except socket.timeout:
@@ -346,21 +301,25 @@ def scan_and_answer_questions(duration_seconds=45):
         except Exception:
             pass
 
+    # Sauvegarde des IDs traités pour ne jamais répondre deux fois à la même note
+    try:
+        with open(seen_file, "w") as f:
+            json.dump(list(answered_ids)[-200:], f)
+    except Exception:
+        pass
+
 def main():
     print("=" * 70)
-    print("🚀 AMIRA PRODUCTION CLOUD WORKER (FAILOVER ULTRA-QUALITY) 🚀")
-    print(f"Pubkey : {PUBKEY_HEX}")
-    print(f"Wallet : {LIGHTNING_ADDR}")
+    print("🦅 AMIRA PRODUCTION CLOUD WORKER (ACTIVE HUNTER V3) 🦅")
+    print(f"Horodatage : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"Wallet      : {LIGHTNING_ADDR}")
     print("=" * 70)
     
     execute_alpha_oracle()
-    time.sleep(1)
-    execute_rotating_swarm_agent()
-    time.sleep(1)
-    scan_and_answer_questions(duration_seconds=45)
+    hunt_and_answer_recent_questions()
     
     print("\n" + "=" * 70)
-    print("✅ CYCLE CLOUD TERMINÉ AVEC SUCCÈS")
+    print("✅ CYCLE CLOUD EXÉCUTÉ AVEC SUCCÈS")
     print("=" * 70)
 
 if __name__ == "__main__":

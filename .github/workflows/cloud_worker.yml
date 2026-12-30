@@ -1,11 +1,9 @@
 ﻿name: 24-7 Autonomous Bitcoin & Nostr Yield Engine
 
 on:
-  push:
-    branches: [ main ]
   schedule:
-    # Exécution automatique toutes les 3 heures
-    - cron: '0 */3 * * *'
+    # Exécution automatique TOUTES LES HEURES
+    - cron: '0 * * * *'
   workflow_dispatch:
 
 jobs:

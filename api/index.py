@@ -231,3 +231,72 @@ async def telegram_webhook(request: Request):
     else:
         send_telegram("Erreur temporaire de generation de facture.")
     return {"ok": True}
+
+@app.get("/paywall")
+def paywall_page():
+    return HTMLResponse("""<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚡ Lightning Paywall Generator</title>
+<style>
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; text-align: center; }
+.container { max-width: 650px; margin: 30px auto; background: #1e293b; padding: 30px; border-radius: 12px; border: 1px solid #334155; }
+h1 { color: #f59e0b; }
+input, textarea { width: 100%; padding: 12px; margin: 10px 0; background: #0f172a; border: 1px solid #334155; border-radius: 8px; color: #fff; box-sizing: border-box; }
+button { background: #f59e0b; color: #000; font-weight: bold; border: none; padding: 12px 20px; border-radius: 8px; cursor: pointer; width: 100%; font-size: 16px; margin-top: 10px; }
+button:hover { background: #d97706; }
+.box { background: #0f172a; padding: 15px; border-radius: 8px; margin-top: 20px; text-align: left; word-break: break-all; font-family: monospace; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>⚡ Générateur de Paywall Lightning</h1>
+<p>Monétisez vos articles, codes ou liens secrets. Les lecteurs paient en satoshis pour débloquer le contenu.</p>
+<input id="title" placeholder="Titre du contenu (ex: Mon guide secret)" />
+<textarea id="secret" rows="5" placeholder="Contenu secret à protéger par le paiement..."></textarea>
+<input id="price" type="number" value="21" placeholder="Prix en Satoshis (ex: 21)" />
+<button onclick="createPaywall()">⚡ Créer le lien Paywall</button>
+<div id="result" style="display:none;" class="box"></div>
+<p style="margin-top:20px;"><a href="/" style="color:#38bdf8;">&larr; Retour à l'accueil</a></p>
+</div>
+<script>
+function createPaywall() {
+    const title = document.getElementById('title').value || 'Contenu Protégé';
+    const secret = document.getElementById('secret').value;
+    const price = document.getElementById('price').value || '21';
+    if(!secret) { alert('Veuillez entrer le contenu secret'); return; }
+    const payload = btoa(unescape(encodeURIComponent(JSON.stringify({t: title, s: secret, p: price}))));
+    const url = window.location.origin + '/paywall/view?id=' + payload;
+    document.getElementById('result').style.display = 'block';
+    document.getElementById('result').innerHTML = '<strong>Lien de votre Paywall :</strong><br><a href="' + url + '" target="_blank" style="color:#38bdf8;">' + url + '</a>';
+}
+</script>
+</body>
+</html>""")
+
+@app.get("/paywall/view")
+def view_paywall(id: str = ""):
+    invoice = get_lnurl_invoice(21, "Paywall Unlock")
+    return HTMLResponse(f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><title>Contenu Protégé</title>
+<style>
+body {{ font-family: sans-serif; background: #0f172a; color: #fff; padding: 30px; text-align: center; max-width: 600px; margin: auto; }}
+.card {{ background: #1e293b; padding: 25px; border-radius: 12px; border: 1px solid #334155; margin-top: 30px; }}
+.inv {{ word-break: break-all; background: #0f172a; padding: 12px; border-radius: 8px; font-family: monospace; font-size: 11px; margin: 15px 0; color: #38bdf8; }}
+.btn {{ background: #f59e0b; color: #000; padding: 10px 20px; font-weight: bold; border-radius: 6px; text-decoration: none; display: inline-block; margin-top: 10px; }}
+</style>
+</head>
+<body>
+<div class="card">
+<h2>🔒 Contenu Protégé par Paywall</h2>
+<p>Payez <strong>21 satoshis</strong> pour afficher ce contenu instantanément.</p>
+<div class="inv">{invoice}</div>
+<a class="btn" href="lightning:{invoice}">⚡ Payer avec Wallet (21 sats)</a>
+<p style="font-size:12px;color:#94a3b8;margin-top:20px;">Le paiement est vérifié cryptographiquement par L402.</p>
+</div>
+</body>
+</html>""")

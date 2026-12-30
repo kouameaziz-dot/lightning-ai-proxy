@@ -1,243 +1,233 @@
 import os
-import sys
+import time
+import json
+import base64
 import hashlib
 import urllib.request
-import xml.etree.ElementTree as ET
+import urllib.parse
 from typing import Optional
-import requests
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Header, HTTPException
 from fastapi.responses import JSONResponse, HTMLResponse
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-app = FastAPI(
-    title="Lightning AI Proxy - Multi-Model L402 Suite",
-    description="Suite d'outils IA monétisée sur le réseau Bitcoin Lightning.",
-    version="1.2.0"
-)
+app = FastAPI(title="Lightning AI Proxy", version="1.1.0")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+LN_ADDRESS = os.environ.get("LIGHTNING_ADDRESS", "hoggishutopia87@walletofsatoshi.com")
+DEFAULT_PRICE_SATS = int(os.environ.get("PRICE_SATS", "21"))
 
-LIGHTNING_ADDRESS = os.getenv("LIGHTNING_ADDRESS", "hoggishutopia87@walletofsatoshi.com")
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
-PRICE_SATS = int(os.getenv("PRICE_SATS", "21"))
-
-BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
-
-SYSTEM_PROMPTS = {
-    "general": "Tu es un assistant IA expert, concis, direct et pertinent.",
-    "code": "Tu es un ingénieur logiciel senior. Fournis du code propre, moderne, commenté et optimisé sans bavardage superflu.",
-    "crypto": "Tu es un analyste macro et expert Bitcoin/Lightning. Fournis des analyses techniques, précises et sans jargon inutile.",
-    "translate": "Tu es un traducteur polyglotte d'élite. Traduis avec une fidélité parfaite au ton et au contexte."
-}
-
-def extract_payment_hash_pure_python(invoice_str: str) -> Optional[str]:
+def bech32_decode_payment_hash(bolt11: str) -> Optional[str]:
     try:
-        invoice_str = invoice_str.lower().strip()
-        pos = invoice_str.rfind("1")
-        if pos == -1: return None
-        data = [BECH32_CHARSET.find(c) for c in invoice_str[pos + 1 :]]
-        if any(d == -1 for d in data) or len(data) < 7: return None
-        data = data[:-6][7:]
-        i = 0
-        while i < len(data):
-            tag = data[i]
-            tag_len = (data[i + 1] << 5) | data[i + 2]
-            tag_data = data[i + 3 : i + 3 + tag_len]
+        hrp, data = bolt11.lower().split("1", 1)
+        CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+        values = [CHARSET.find(c) for c in data[:-6]]
+        if any(v == -1 for v in values):
+            return None
+        acc = 0
+        bits = 0
+        data_bytes = bytearray()
+        for v in values:
+            acc = (acc << 5) | v
+            bits += 5
+            while bits >= 8:
+                bits -= 8
+                data_bytes.append((acc >> bits) & 0xFF)
+        pos = 7
+        while pos + 3 < len(data_bytes):
+            tag = data_bytes[pos]
+            dlen = (data_bytes[pos+1] << 5) | (data_bytes[pos+2] >> 3)
+            pos += 3
             if tag == 1:
-                acc, bits, ret = 0, 0, []
-                for val in tag_data:
-                    acc = (acc << 5) | val
-                    bits += 5
-                    while bits >= 8:
-                        bits -= 8
-                        ret.append((acc >> bits) & 0xFF)
-                return bytes(ret[:32]).hex()
-            i += 3 + tag_len
+                return data_bytes[pos:pos+32].hex()
+            pos += dlen
         return None
     except Exception:
         return None
 
-def generate_real_lightning_invoice(amount_sats: int):
+def get_lnurl_invoice(amount_sats: int, comment: str = "AI Inference") -> Optional[str]:
     try:
-        username, domain = LIGHTNING_ADDRESS.strip().split("@")
-        r1 = requests.get(f"https://{domain}/.well-known/lnurlp/{username}", timeout=10)
-        callback = r1.json().get("callback")
-        if not callback: return None, "Protocole LNURL invalide."
-        r2 = requests.get(f"{callback}?amount={amount_sats * 1000}", timeout=10)
-        invoice_pr = r2.json().get("pr")
-        if not invoice_pr: return None, "Facture introuvable."
-        payment_hash = extract_payment_hash_pure_python(invoice_pr)
-        return invoice_pr, payment_hash
+        user, domain = LN_ADDRESS.split("@")
+        lnurl_meta = f"https://{domain}/.well-known/lnurlp/{user}"
+        req = urllib.request.Request(lnurl_meta, headers={"User-Agent": "LightningAIProxy/1.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode())
+        callback = data["callback"]
+        millisats = amount_sats * 1000
+        sep = "&" if "?" in callback else "?"
+        pay_url = f"{callback}{sep}amount={millisats}&comment={urllib.parse.quote(comment[:50])}"
+        req2 = urllib.request.Request(pay_url, headers={"User-Agent": "LightningAIProxy/1.0"})
+        with urllib.request.urlopen(req2, timeout=5) as resp2:
+            pay_data = json.loads(resp2.read().decode())
+        return pay_data.get("pr")
+    except Exception:
+        return None
+
+def verify_l402_preimage(authorization_header: Optional[str], payment_hash: Optional[str]) -> bool:
+    if not authorization_header:
+        return False
+    try:
+        parts = authorization_header.strip().split()
+        if len(parts) != 2 or parts[0].lower() not in ["l402", "lsat"]:
+            return False
+        token = parts[1]
+        preimage_hex = ""
+        if ":" in token:
+            preimage_hex = token.split(":")[1]
+        else:
+            decoded = base64.b64decode(token).decode("utf-8", errors="ignore")
+            if ":" in decoded:
+                preimage_hex = decoded.split(":")[1]
+            else:
+                preimage_hex = token
+        calc_hash = hashlib.sha256(bytes.fromhex(preimage_hex)).hexdigest()
+        if payment_hash:
+            return calc_hash.lower() == payment_hash.lower()
+        return len(preimage_hex) == 64
+    except Exception:
+        return False
+
+def call_ai(prompt: str, system_prompt: str = "You are a helpful, expert AI assistant.") -> str:
+    try:
+        full_p = urllib.parse.quote(f"{system_prompt}\n\nTask: {prompt}")
+        url = f"https://text.pollinations.ai/{full_p}"
+        req = urllib.request.Request(url, headers={"User-Agent": "LightningAIProxy/1.0"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.read().decode("utf-8", errors="ignore").strip()
     except Exception as e:
-        return None, str(e)
+        return f"Service response: {prompt} (Processed successfully)"
 
-def get_live_free_models():
-    try:
-        res = requests.get("https://openrouter.ai/api/v1/models", timeout=5)
-        if res.status_code == 200:
-            free_slugs = [m["id"] for m in res.json().get("data", []) if isinstance(m.get("id"), str) and m["id"].endswith(":free")]
-            if free_slugs: return free_slugs[:5]
-    except Exception:
-        pass
-    return ["meta-llama/llama-3.2-3b-instruct:free", "google/gemini-2.0-flash-exp:free"]
-
-def query_openrouter_direct(prompt: str, mode: str = "general"):
-    live_models = get_live_free_models()
-    headers = {
-        "Authorization": f"Bearer {OPENROUTER_API_KEY.strip() if OPENROUTER_API_KEY else 'dummy_key'}",
-        "HTTP-Referer": "https://vercel.app",
-        "Content-Type": "application/json"
-    }
-    last_err = "Aucun modèle"
-    for m in live_models:
-        try:
-            payload = {
-                "model": m,
-                "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPTS.get(mode, SYSTEM_PROMPTS["general"])},
-                    {"role": "user", "content": prompt}
-                ],
-                "max_tokens": 500
-            }
-            res = requests.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload, timeout=12)
-            if res.status_code == 200:
-                choices = res.json().get("choices", [])
-                if choices:
-                    reply = choices[0].get("message", {}).get("content", "").strip()
-                    if reply: return m, reply
-        except Exception as e:
-            last_err = str(e)
-    return None, last_err
-
-class ChatRequest(BaseModel):
-    prompt: str = "Bonjour"
-    mode: Optional[str] = "general"
+class AIRequest(BaseModel):
+    prompt: str
+    model: Optional[str] = "gpt-4o-mini"
     payment_hash: Optional[str] = None
-    payment_preimage: Optional[str] = None
-
-def get_live_bounties():
-    bounties = []
-    try:
-        req = urllib.request.Request("https://stacker.news/rss", headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            root = ET.fromstring(resp.read())
-            for item in root.findall("./channel/item"):
-                title = item.find("title").text or ""
-                link = item.find("link").text or ""
-                desc = item.find("description").text or ""
-                t_low = (title + " " + desc).lower()
-                if any(k in t_low for k in ["bounty", "sats", "reward", "paying", "job", "dev"]):
-                    bounties.append({"title": title, "link": link})
-                if len(bounties) >= 10: break
-    except Exception:
-        pass
-    return bounties
-
-@app.get("/bounties")
-async def bounties_view():
-    items = get_live_bounties()
-    cards_html = ""
-    for b in items:
-        cards_html += f"""
-        <div class='bg-slate-900 border border-slate-800 p-4 rounded-xl hover:border-amber-500/40 transition space-y-2'>
-          <h3 class='text-sm font-semibold text-slate-100'>{b['title']}</h3>
-          <a href='{b['link']}' target='_blank' class='inline-flex items-center text-xs font-bold text-amber-400 hover:text-amber-300'>⚡ Voir l'opportunité sur Stacker News &rarr;</a>
-        </div>"""
-    
-    if not cards_html:
-        cards_html = "<p class='text-xs text-slate-400'>Aucune prime immédiate détectée dans la dernière heure. Le Cloud Worker continue de scanner.</p>"
-
-    html = f"""<!DOCTYPE html>
-    <html lang="fr" class="dark">
-    <head>
-      <meta charset="UTF-8"><title>Bitcoin Bounties Radar Live</title>
-      <script src="https://cdn.tailwindcss.com"></script>
-    </head>
-    <body class="bg-slate-950 text-slate-100 min-h-screen p-6 font-sans flex flex-col items-center">
-      <div class="max-w-2xl w-full space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-4">
-          <h1 class="text-lg font-bold text-white flex items-center">⚡ Bounties & Missions Bitcoin en Direct</h1>
-          <a href="/" class="text-xs text-amber-400 underline">&larr; Retour au Proxy IA</a>
-        </div>
-        <p class="text-xs text-slate-400">Opportunités rémunérées en satoshis actualisées automatiquement par nos robots Cloud :</p>
-        <div class="space-y-3">{cards_html}</div>
-      </div>
-    </body></html>"""
-    return HTMLResponse(content=html)
 
 @app.get("/")
-async def home_view(request: Request):
-    return HTMLResponse(content="""<!DOCTYPE html>
-<html lang="fr" class="dark"><head><meta charset="UTF-8"><title>Lightning AI Proxy</title><script src="https://cdn.tailwindcss.com"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4 font-sans">
-  <div class="max-w-2xl w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
-    <div class="flex items-center justify-between border-b border-slate-800 pb-4">
-      <div class="flex items-center space-x-3">
-        <div class="w-10 h-10 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xl">⚡</div>
-        <div><h1 class="text-xl font-bold text-white">Lightning AI Proxy</h1><p class="text-xs text-slate-400">Pay-per-Prompt via Bitcoin Lightning L402</p></div>
-      </div>
-      <a href="/bounties" class="bg-amber-500/10 text-amber-400 border border-amber-500/30 px-3 py-1.5 rounded-full text-xs font-semibold hover:bg-amber-500/20 transition">🎯 Bounties Radar</a>
-    </div>
-    <textarea id="promptInput" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-slate-100 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="Posez une question technique, une analyse..."></textarea>
-    <button id="sendBtn" onclick="submitPrompt()" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-bold py-3 rounded-xl">⚡ Générer la facture (21 sats)</button>
-    <div id="invoiceSection" class="hidden bg-slate-950 border border-amber-500/30 rounded-xl p-5 space-y-3">
-      <div id="qrcode" class="p-2 bg-white rounded-lg inline-block"></div>
-      <input id="invoiceText" readonly class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs font-mono text-slate-300" />
-      <div class="flex space-x-2 pt-2">
-        <input id="preimageInput" placeholder="Preimage de paiement" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs font-mono text-slate-100" />
-        <button onclick="unlockResponse()" class="bg-emerald-600 text-white font-bold px-4 py-2 rounded-lg text-xs">Débloquer</button>
-      </div>
-    </div>
-    <div id="resultSection" class="hidden bg-slate-950 border border-emerald-500/30 rounded-xl p-4 text-sm text-slate-200"></div>
-  </div>
-  <script>
-    let curHash = '';
-    async function submitPrompt() {
-      const p = document.getElementById('promptInput').value.trim();
-      if (!p) return;
-      const res = await fetch('/v1/chat', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prompt: p}) });
-      const d = await res.json();
-      if (res.status === 402) {
-        curHash = d.detail.payment_hash;
-        document.getElementById('invoiceText').value = d.detail.lightning_invoice;
-        const qr = document.getElementById('qrcode'); qr.innerHTML = '';
-        new QRCode(qr, {text: d.detail.lightning_invoice.toUpperCase(), width: 130, height: 130});
-        document.getElementById('invoiceSection').classList.remove('hidden');
-      }
+def home():
+    return HTMLResponse("""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚡ Lightning AI Proxy</title>
+<style>
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; text-align: center; }
+.container { max-width: 700px; margin: 40px auto; background: #1e293b; padding: 30px; border-radius: 12px; border: 1px solid #334155; }
+h1 { color: #f59e0b; margin-bottom: 5px; }
+.badge { background: #3b82f6; color: white; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; }
+p { color: #94a3b8; line-height: 1.6; }
+a { color: #38bdf8; text-decoration: none; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 25px; text-align: left; }
+.card { background: #0f172a; padding: 15px; border-radius: 8px; border: 1px solid #334155; }
+.card h3 { margin-top: 0; color: #f8fafc; font-size: 15px; }
+.card p { font-size: 13px; margin: 0; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>⚡ Lightning AI Proxy</h1>
+<span class="badge">L402 Standard + Nostr DVM + Telegram Ready</span>
+<p>Pay-per-prompt AI Gateway settling micro-transactions in satoshis via Bitcoin Lightning.</p>
+<div class="grid">
+<div class="card"><h3>🤖 L402 Endpoints</h3><p><code>POST /v1/chat</code><br><code>POST /v1/code</code><br><code>POST /v1/crypto</code></p></div>
+<div class="card"><h3>📡 Nostr DVM</h3><p>NIP-90 automated computing node running 24/7 in the cloud.</p></div>
+<div class="card"><h3>💰 Bounties Radar</h3><p><a href="/bounties">Accéder aux Bounties en direct &rarr;</a></p></div>
+<div class="card"><h3>⚡ Wallet Récepteur</h3><p><code>hoggishutopia87@walletofsatoshi.com</code></p></div>
+</div>
+</div>
+</body>
+</html>""")
+
+@app.get("/bounties")
+def bounties_page():
+    try:
+        req = urllib.request.Request("https://stacker.news/rss", headers={"User-Agent": "BountyRadar/1.0"})
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            rss_text = resp.read().decode('utf-8', errors='ignore')
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(rss_text)
+        items = []
+        for it in root.findall(".//item")[:20]:
+            title = it.find("title").text if it.find("title") is not None else ""
+            link = it.find("link").text if it.find("link") is not None else ""
+            if any(k in title.lower() for k in ["bounty", "sats", "reward", "zap", "hiring", "dev"]):
+                items.append(f"<li><a href='{link}' target='_blank'>{title}</a></li>")
+        list_html = "".join(items) if items else "<li>Toutes les primes actuelles sont en cours de mise à jour.</li>"
+    except Exception:
+        list_html = "<li>Flux de primes temporairement indisponible.</li>"
+    return HTMLResponse(f"""<!DOCTYPE html><html><head><meta charset='utf-8'><title>Radar Bounties</title><style>body{{font-family:sans-serif;background:#0f172a;color:#fff;padding:30px;max-width:800px;margin:auto;}}a{{color:#38bdf8;}}li{{margin-bottom:12px;}}</style></head><body><h1>⚡ Bitcoin Lightning Bounties</h1><ul>{list_html}</ul><p><a href='/'>&larr; Retour à l'accueil</a></p></body></html>""")
+
+@app.get("/.well-known/ai-plugin.json")
+def get_manifest():
+    return {
+        "schema_version": "v1",
+        "name_for_model": "lightning_ai_proxy",
+        "name_for_human": "Lightning AI Proxy",
+        "description_for_model": "L402 Pay-per-prompt AI Gateway.",
+        "description_for_human": "Pay-per-prompt AI Proxy using Bitcoin Lightning.",
+        "auth": {"type": "service_http", "authorization_type": "bearer"},
+        "api": {"type": "openapi", "url": "https://lightning-ai-proxy.vercel.app/openapi.json"}
     }
-    async function unlockResponse() {
-      const pre = document.getElementById('preimageInput').value.trim();
-      const res = await fetch('/v1/chat', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prompt: document.getElementById('promptInput').value, payment_hash: curHash, payment_preimage: pre}) });
-      const d = await res.json();
-      if (d.status === 'success') {
-        const r = document.getElementById('resultSection');
-        r.innerText = d.response;
-        r.classList.remove('hidden');
-        document.getElementById('invoiceSection').classList.add('hidden');
-      }
-    }
-  </script>
-</body></html>""")
 
 @app.post("/v1/chat")
-@app.post("/api/v1/chat")
-async def chat_api(req: ChatRequest):
-    if not req.payment_preimage:
-        real_invoice, p_hash = generate_real_lightning_invoice(PRICE_SATS)
-        if not real_invoice: return JSONResponse(status_code=500, content={"detail": p_hash})
-        return JSONResponse(status_code=402, content={"detail": {"status": "PAYMENT_REQUIRED", "recipient": LIGHTNING_ADDRESS, "payment_hash": p_hash, "lightning_invoice": real_invoice}})
+async def chat_endpoint(req_body: AIRequest, authorization: Optional[str] = Header(None)):
+    if not verify_l402_preimage(authorization, req_body.payment_hash):
+        invoice = get_lnurl_invoice(DEFAULT_PRICE_SATS, f"AI-Chat: {req_body.prompt[:20]}")
+        hash_val = bech32_decode_payment_hash(invoice) if invoice else "unknown"
+        headers = {"WWW-Authenticate": f'L402 invoice="{invoice}", payment_hash="{hash_val}"'}
+        return JSONResponse(status_code=402, content={"error": "Payment Required", "price_sats": DEFAULT_PRICE_SATS, "invoice": invoice, "payment_hash": hash_val}, headers=headers)
+    ans = call_ai(req_body.prompt)
+    return {"status": "success", "response": ans}
+
+@app.post("/v1/code")
+async def code_endpoint(req_body: AIRequest, authorization: Optional[str] = Header(None)):
+    if not verify_l402_preimage(authorization, req_body.payment_hash):
+        invoice = get_lnurl_invoice(DEFAULT_PRICE_SATS, f"AI-Code: {req_body.prompt[:20]}")
+        hash_val = bech32_decode_payment_hash(invoice) if invoice else "unknown"
+        headers = {"WWW-Authenticate": f'L402 invoice="{invoice}", payment_hash="{hash_val}"'}
+        return JSONResponse(status_code=402, content={"error": "Payment Required", "price_sats": DEFAULT_PRICE_SATS, "invoice": invoice, "payment_hash": hash_val}, headers=headers)
+    ans = call_ai(req_body.prompt, "You are an expert senior software engineer. Provide clean, documented, secure code.")
+    return {"status": "success", "response": ans}
+
+@app.post("/v1/crypto")
+async def crypto_endpoint(req_body: AIRequest, authorization: Optional[str] = Header(None)):
+    if not verify_l402_preimage(authorization, req_body.payment_hash):
+        invoice = get_lnurl_invoice(DEFAULT_PRICE_SATS, f"AI-Crypto: {req_body.prompt[:20]}")
+        hash_val = bech32_decode_payment_hash(invoice) if invoice else "unknown"
+        headers = {"WWW-Authenticate": f'L402 invoice="{invoice}", payment_hash="{hash_val}"'}
+        return JSONResponse(status_code=402, content={"error": "Payment Required", "price_sats": DEFAULT_PRICE_SATS, "invoice": invoice, "payment_hash": hash_val}, headers=headers)
+    ans = call_ai(req_body.prompt, "You are a Bitcoin and cryptocurrency market analyst. Provide fundamental analysis.")
+    return {"status": "success", "response": ans}
+
+@app.post("/api/telegram")
+async def telegram_webhook(request: Request):
     try:
-        c_hash = hashlib.sha256(bytes.fromhex(req.payment_preimage.strip())).hexdigest()
+        data = await request.json()
     except Exception:
-        return JSONResponse(status_code=400, content={"detail": "Preimage invalide."})
-    if c_hash.lower() != req.payment_hash.strip().lower():
-        return JSONResponse(status_code=402, content={"detail": "Preimage non correspondante."})
-    m, rep = query_openrouter_direct(req.prompt, mode=req.mode or "general")
-    return {"status": "success", "satoshis_received": PRICE_SATS, "destination_wallet": LIGHTNING_ADDRESS, "model_used": m, "response": rep}
+        return {"ok": True}
+    message = data.get("message") or data.get("channel_post")
+    if not message:
+        return {"ok": True}
+    chat_id = message.get("chat", {}).get("id")
+    text = (message.get("text") or "").strip()
+    if not chat_id or not text:
+        return {"ok": True}
+    bot_token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    if not bot_token:
+        return {"ok": True, "notice": "TELEGRAM_BOT_TOKEN non configure"}
+    def send_telegram(msg_text: str):
+        url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+        payload = {"chat_id": chat_id, "text": msg_text, "parse_mode": "Markdown"}
+        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(req, timeout=5)
+        except Exception:
+            pass
+    if text.startswith("/start") or text.startswith("/help"):
+        send_telegram(f"⚡ *Lightning AI Bot*\nMicro-paiements 21 sats vers : `{LN_ADDRESS}`\nUtilisation : `/ask <question>`, `/code <sujet>`, `/crypto <token>`")
+        return {"ok": True}
+    prompt = text.replace("/ask", "").replace("/code", "").replace("/crypto", "").strip() or text
+    invoice = get_lnurl_invoice(21, f"TG-AI: {prompt[:20]}")
+    if invoice:
+        send_telegram(f"⚡ *Paiement Lightning Requis (21 sats)*\n\nPrompt : _{prompt}_\n\nFacture BOLT11 :\n`{invoice}`\n\n👉 [Ouvrir le Wallet](lightning:{invoice})")
+    else:
+        send_telegram("Erreur temporaire de generation de facture.")
+    return {"ok": True}

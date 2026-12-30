@@ -21,27 +21,7 @@ jobs:
         run: |
           pip install websocket-client requests
 
-      - name: Broadcast NIP-89 Announcements
+      - name: Run 100% Autonomous Autopilot (Auto-Post & Zap Receiver)
         run: |
-          python nip89_broadcaster.py
-        continue-on-error: true
-
-      - name: Publish Daily Bitcoin Intelligence Digest (NIP-23)
-        run: |
-          python daily_publisher.py
-        continue-on-error: true
-
-      - name: Auto-Snipe Faucets & Giveaways
-        run: |
-          python cloud_faucet_worker.py
-        continue-on-error: true
-
-      - name: Run Nostr Proactive Zap-Bot (NIP-57)
-        run: |
-          python nostr_zap_bot.py
-        continue-on-error: true
-
-      - name: Run Nostr NIP-90 DVM Worker
-        run: |
-          python nostr_dvm.py
-        timeout-minutes: 240
+          python autonomous_autopilot.py
+        timeout-minutes: 180

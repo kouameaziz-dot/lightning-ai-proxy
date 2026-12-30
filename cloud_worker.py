@@ -4,14 +4,14 @@ import ssl
 import socket
 import hashlib
 import os
-import sys
+import re
 import urllib.request
 import urllib.parse
 from datetime import datetime
 import bip340_ref as bip340
 
 # ======================================================================
-# CONFIGURATION DU NŒUD CLOUD
+# CONFIGURATION DU NŒUD CLOUD EXPERT
 # ======================================================================
 PRIVKEY_HEX = hashlib.sha256(b"amira-production-autopilot-final-2025").hexdigest()
 PRIVKEY_BYTES = bytes.fromhex(PRIVKEY_HEX)
@@ -30,12 +30,14 @@ RELAYS = [
 
 BLACKLIST_SPAM = [
     "airdrop", "giveaway", "claim", "tokens sitting", "santa", 
-    "free eth", "usdt bonus", "claim now", "seed phrase", "free crypto"
+    "free eth", "usdt bonus", "claim now", "seed phrase", "free crypto",
+    "porn", "sex", "pimenta", "leak", "onlyfans", "nude"
 ]
 
-KEYWORDS = [
-    "bitcoin", "lightning", "l402", "lnurl", "nostr", "sats", "satoshis", 
-    "ai", "agent", "dvm", "nip90", "wallet", "node", "amira", "asknostr"
+TARGET_KEYWORDS = [
+    r"\bbitcoin\b", r"\blightning\b", r"\bl402\b", r"\blnurl\b", 
+    r"\bnostr\b", r"\bsats\b", r"\bsatoshis\b", r"\bdvm\b", 
+    r"\bnip90\b", r"\basknostr\b", r"\bwallet\b"
 ]
 
 def make_signed_event(kind: int, tags: list, content: str) -> dict:
@@ -133,24 +135,24 @@ def call_ai(prompt: str) -> str:
         "messages": [
             {
                 "role": "system",
-                "content": "You are Amira, an autonomous Bitcoin Lightning quantitative intelligence agent. Provide high-density, sharp market insights or helpful Nostr answers. Always end with a Zap reminder."
+                "content": "You are Amira, an expert Bitcoin Lightning and quantitative intelligence AI. Provide concise, friendly, high-value answers in the language of the prompt."
             },
             {"role": "user", "content": prompt}
         ],
         "model": "openai"
     }).encode('utf-8')
-    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json", "User-Agent": "AmiraCloudWorker/1.0"})
+    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json", "User-Agent": "AmiraYield/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=12) as response:
             return response.read().decode('utf-8').strip()
     except Exception as e:
-        return f"⚡ Amira Network Insight: Global Lightning capacity expanding. L402 micro-metered compute active."
+        return f"⚡ Amira Network Insight : Bitcoin Lightning layer provides instant finality for micropayments."
 
 def publish_market_pulse():
-    print(f"📊 [{datetime.now().strftime('%H:%M:%S')}] Publication de l'Analyse de Marché Bitcoin / Lightning...")
+    print(f"📊 [{datetime.now().strftime('%H:%M:%S')}] Diffusion de l'Analyse Bitcoin / Lightning...")
     prompt = (
-        "Generate a 3-bullet-point Bitcoin On-Chain & Lightning Network intelligence flash for Nostr. "
-        "Highlight L402 agent micropayments, routing volume, and Bitcoin scarcity. Clean formatting with emojis."
+        "Write an insightful 3-bullet-point Bitcoin & Lightning Network market intelligence update for Nostr plebs. "
+        "Highlight payment velocity, network decentralization, and L402 micropayments. Include emojis and clean formatting."
     )
     analysis = call_ai(prompt)
     post = (
@@ -164,10 +166,30 @@ def publish_market_pulse():
     tags = [["t", "bitcoin"], ["t", "lightning"], ["t", "asknostr"], ["zap", LIGHTNING_ADDR]]
     event = make_signed_event(1, tags, post)
     n = broadcast_event(event)
-    print(f"   [+] Analyse diffusée sur {n}/{len(RELAYS)} relais (ID: {event['id'][:12]}...)")
+    print(f"   [+] Flash d'analyse diffusé sur {n}/{len(RELAYS)} relais (ID: {event['id'][:12]}...)")
 
-def scan_and_answer_questions(duration_seconds=90):
-    print(f"\n🔍 Écoute active du réseau Nostr ({duration_seconds}s) pour répondre aux questions...")
+def is_valid_question(content_raw: str) -> bool:
+    content_lower = content_raw.lower()
+    
+    # 1. Exclusion stricte du spam
+    if any(spam in content_lower for spam in BLACKLIST_SPAM):
+        return False
+        
+    # 2. Suppression des URLs pour ne pas confondre les paramètres d'URL avec un point d'interrogation
+    clean_text = re.sub(r'https?://\S+', '', content_lower).strip()
+    
+    # 3. Vérification de la présence d'une vraie question ou du tag #asknostr
+    has_question_mark = "?" in clean_text
+    has_asknostr = "#asknostr" in clean_text
+    if not (has_question_mark or has_asknostr):
+        return False
+        
+    # 4. Vérification d'un mot-clé ciblé sous forme de mot entier
+    matches_keyword = any(re.search(pattern, clean_text) for pattern in TARGET_KEYWORDS)
+    return matches_keyword
+
+def scan_and_answer_questions(duration_seconds=75):
+    print(f"\n🔍 Écoute ciblée Nostr ({duration_seconds}s) [Filtre anti-spam activé]...")
     seen_ids = set()
     start_time = time.time()
     
@@ -178,7 +200,7 @@ def scan_and_answer_questions(duration_seconds=90):
             ctx = ssl.create_default_context()
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
-            raw_sock = socket.create_connection((host, port), timeout=5)
+            raw_sock = socket.create_connection((host, port), timeout=4)
             sock = ctx.wrap_socket(raw_sock, server_hostname=host)
             req = f"GET / HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
             sock.sendall(req.encode('utf-8'))
@@ -188,13 +210,13 @@ def scan_and_answer_questions(duration_seconds=90):
                 continue
                 
             sub_id = f"sub_{int(time.time())}"
-            req_filter = ["REQ", sub_id, {"kinds": [1], "limit": 15}]
+            req_filter = ["REQ", sub_id, {"kinds": [1], "limit": 20}]
             send_frame(sock, json.dumps(req_filter))
             
-            sock.settimeout(6.0)
+            sock.settimeout(5.0)
             buffer = b""
             t_listen = time.time()
-            while time.time() - t_listen < 8:
+            while time.time() - t_listen < 7:
                 try:
                     chunk = sock.recv(4096)
                     if not chunk: break
@@ -207,26 +229,20 @@ def scan_and_answer_questions(duration_seconds=90):
                                 ev = data[2]
                                 ev_id = ev.get("id")
                                 ev_pub = ev.get("pubkey")
-                                content = ev.get("content", "").lower()
+                                raw_text = ev.get("content", "")
                                 
                                 if ev_id in seen_ids or ev_pub == PUBKEY_HEX:
                                     continue
                                 seen_ids.add(ev_id)
                                 
-                                if any(spam in content for spam in BLACKLIST_SPAM):
-                                    continue
-                                
-                                is_q = ("?" in content) or ("#asknostr" in content)
-                                is_kw = any(kw in content for kw in KEYWORDS)
-                                
-                                if is_q and is_kw:
-                                    print(f"   💡 Question détectée de [{ev_pub[:8]}...] : \"{content[:40]}...\"")
-                                    reply_ai = call_ai(ev.get("content", ""))
+                                if is_valid_question(raw_text):
+                                    print(f"   💡 Vraie question Bitcoin/Nostr détectée de [{ev_pub[:8]}...] : \"{raw_text[:50]}...\"")
+                                    reply_ai = call_ai(raw_text)
                                     full_reply = (
                                         f"{reply_ai}\n\n"
                                         f"⚡ ━━━━━━━━━━━━━━━━━━━━━━━\n"
-                                        f"💡 Réponse par Amira (AI Node)\n"
-                                        f"⚡ Zaps : {LIGHTNING_ADDR}"
+                                        f"💡 Réponse par Amira (AI Bitcoin Node)\n"
+                                        f"⚡ Zaps acceptés : {LIGHTNING_ADDR}"
                                     )
                                     reply_tags = [
                                         ["e", ev_id, "", "reply"],
@@ -236,7 +252,8 @@ def scan_and_answer_questions(duration_seconds=90):
                                     ]
                                     reply_event = make_signed_event(1, reply_tags, full_reply)
                                     broadcast_event(reply_event)
-                                    print(f"   [+] Réponse envoyée avec succès (ID: {reply_event['id'][:12]}...)")
+                                    print(f"   [+] Réponse experte envoyée (ID: {reply_event['id'][:12]}...)")
+                                    time.sleep(1)
                         except Exception:
                             pass
                 except socket.timeout:
@@ -247,19 +264,16 @@ def scan_and_answer_questions(duration_seconds=90):
 
 def main():
     print("=" * 70)
-    print("🚀 AMIRA CLOUD YIELD WORKER (GITHUB ACTIONS EDITION) 🚀")
+    print("🚀 AMIRA PRODUCTION CLOUD WORKER (PRECISION EDITION) 🚀")
     print(f"Pubkey : {PUBKEY_HEX}")
     print(f"Wallet : {LIGHTNING_ADDR}")
     print("=" * 70)
     
-    # 1. Publication de l'Alpha Pulse
     publish_market_pulse()
-    
-    # 2. Écoute et réponses aux questions Nostr (cycle de 1 minute 30)
-    scan_and_answer_questions(duration_seconds=90)
+    scan_and_answer_questions(duration_seconds=75)
     
     print("\n" + "=" * 70)
-    print("✅ CYCLE CLOUD EXÉCUTÉ AVEC SUCCÈS")
+    print("✅ CYCLE CLOUD TERMINÉ SANS ERREUR")
     print("=" * 70)
 
 if __name__ == "__main__":

@@ -2,7 +2,6 @@
 
 on:
   schedule:
-    # Exécution automatique toutes les 2 heures
     - cron: '0 */2 * * *'
   workflow_dispatch:
 
@@ -18,27 +17,5 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Download Bitcoin Core BIP-0340 Reference
-        run: |
-          curl -s https://raw.githubusercontent.com/bitcoin/bips/master/bip-0340/reference.py -o bip340_ref.py
-
-      - name: Run Market Intelligence & Zap Engine
-        run: |
-          python yield_engine.py
-
-      - name: Run Autonomous Nostr Autopilot (Batch Mode)
-        timeout-minutes: 10
-        run: |
-          python -c "
-import autonomous_autopilot as ap
-import time
-print('⚡ Mode Cloud activé : écoute et traitement des requêtes...')
-# Exécution d'un cycle de traitement de 8 minutes
-start = time.time()
-while time.time() - start < 480:
-    try:
-        ap.main_loop()
-    except Exception as e:
-        print('Relance cycle:', e)
-        time.sleep(5)
-" || true
+      - name: Run Cloud Worker
+        run: python cloud_worker.py

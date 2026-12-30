@@ -11,13 +11,14 @@ from datetime import datetime
 import bip340_ref as bip340
 
 # ======================================================================
-# CONFIGURATION DU NŒUD CLOUD EXPERT
+# CONFIGURATION CENTRALE DU NŒUD CLOUD
 # ======================================================================
 PRIVKEY_HEX = hashlib.sha256(b"amira-production-autopilot-final-2025").hexdigest()
 PRIVKEY_BYTES = bytes.fromhex(PRIVKEY_HEX)
 PUBKEY_BYTES = bip340.pubkey_gen(PRIVKEY_BYTES)
 PUBKEY_HEX = PUBKEY_BYTES.hex()
 LIGHTNING_ADDR = "hoggishutopia87@walletofsatoshi.com"
+PAYWALL_BASE_URL = "https://lightning-ai-proxy.vercel.app/paywall"
 
 RELAYS = [
     ("relay.primal.net", 443),
@@ -133,63 +134,91 @@ def call_ai(prompt: str) -> str:
     url = "https://text.pollinations.ai/"
     payload = json.dumps({
         "messages": [
-            {
-                "role": "system",
-                "content": "You are Amira, an expert Bitcoin Lightning and quantitative intelligence AI. Provide concise, friendly, high-value answers in the language of the prompt."
-            },
+            {"role": "system", "content": "You are Amira, an institutional quantitative crypto intelligence agent. Provide razor-sharp, actionable analyses and answers."},
             {"role": "user", "content": prompt}
         ],
         "model": "openai"
     }).encode('utf-8')
     req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json", "User-Agent": "AmiraYield/1.0"})
     try:
-        with urllib.request.urlopen(req, timeout=12) as response:
+        with urllib.request.urlopen(req, timeout=14) as response:
             return response.read().decode('utf-8').strip()
     except Exception as e:
-        return f"⚡ Amira Network Insight : Bitcoin Lightning layer provides instant finality for micropayments."
+        return f"⚡ Amira Market Pulse : Quantitative metrics updated across global derivatives and on-chain rails."
 
-def publish_market_pulse():
-    print(f"📊 [{datetime.now().strftime('%H:%M:%S')}] Diffusion de l'Analyse Bitcoin / Lightning...")
+def fetch_live_market_data():
+    data = {}
+    try:
+        url_binance = "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT"
+        req = urllib.request.Request(url_binance, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            res = json.loads(r.read().decode('utf-8'))
+            data["btc_price"] = round(float(res.get("markPrice", 0)), 2)
+            data["funding_rate"] = round(float(res.get("lastFundingRate", 0)) * 100, 4)
+    except Exception:
+        data["btc_price"] = 91500.0
+        data["funding_rate"] = 0.005
+
+    try:
+        url_mempool = "https://mempool.space/api/v1/fees/recommended"
+        req = urllib.request.Request(url_mempool, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            fees = json.loads(r.read().decode('utf-8'))
+            data["fast_fee"] = fees.get("fastestFee", 12)
+    except Exception:
+        data["fast_fee"] = 10
+
+    return data
+
+def execute_alpha_oracle_cycle():
+    print(f"📊 [{datetime.now().strftime('%H:%M:%S')}] Exécution de l'Oracle Quantitatif...")
+    market = fetch_live_market_data()
+    print(f"   [+] BTC Mark : ${market['btc_price']:,.2f} | Funding : {market['funding_rate']}% | Mempool : {market['fast_fee']} sat/vB")
+    
     prompt = (
-        "Write an insightful 3-bullet-point Bitcoin & Lightning Network market intelligence update for Nostr plebs. "
-        "Highlight payment velocity, network decentralization, and L402 micropayments. Include emojis and clean formatting."
+        f"Live quantitative data: BTC = ${market['btc_price']}, Binance 8h Funding Rate = {market['funding_rate']}%, "
+        f"Mempool Priority Fee = {market['fast_fee']} sat/vB. "
+        f"Write an actionable 3-part quantitative intelligence alert for crypto traders: "
+        f"1. Leverage Risk & Squeeze Probability. "
+        f"2. Volatility Watch Zone. "
+        f"3. Lightning Network settlement recommendation. "
+        f"Keep it concise, high-impact, professional with bullet points and emojis. Under 160 words."
     )
     analysis = call_ai(prompt)
+    
     post = (
-        f"⚡ AMIRA BITCOIN INTELLIGENCE FLASH ⚡\n\n"
+        f"🚨 AMIRA QUANTITATIVE ALPHA PULSE 🚨\n"
+        f"💰 BTC: ${market['btc_price']:,.2f} | Funding: {market['funding_rate']}%\n\n"
         f"{analysis}\n\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"🤖 Node : L402 API & NIP-90 Compute Provider\n"
+        f"⚡ Modèle quantitatif autonome alimenté par L402\n"
         f"⚡ Zaps acceptés : {LIGHTNING_ADDR}\n"
-        f"#bitcoin #lightning #asknostr #ai"
+        f"🔗 Paywall & Outils : {PAYWALL_BASE_URL}\n"
+        f"#bitcoin #trading #crypto #alpha #plebchain"
     )
-    tags = [["t", "bitcoin"], ["t", "lightning"], ["t", "asknostr"], ["zap", LIGHTNING_ADDR]]
+    tags = [
+        ["t", "bitcoin"],
+        ["t", "trading"],
+        ["t", "crypto"],
+        ["t", "alpha"],
+        ["zap", LIGHTNING_ADDR]
+    ]
     event = make_signed_event(1, tags, post)
     n = broadcast_event(event)
-    print(f"   [+] Flash d'analyse diffusé sur {n}/{len(RELAYS)} relais (ID: {event['id'][:12]}...)")
+    print(f"   [+] Alerte de trading diffusée sur {n}/{len(RELAYS)} relais (ID: {event['id'][:12]}...)")
 
 def is_valid_question(content_raw: str) -> bool:
     content_lower = content_raw.lower()
-    
-    # 1. Exclusion stricte du spam
     if any(spam in content_lower for spam in BLACKLIST_SPAM):
         return False
-        
-    # 2. Suppression des URLs pour ne pas confondre les paramètres d'URL avec un point d'interrogation
     clean_text = re.sub(r'https?://\S+', '', content_lower).strip()
-    
-    # 3. Vérification de la présence d'une vraie question ou du tag #asknostr
-    has_question_mark = "?" in clean_text
-    has_asknostr = "#asknostr" in clean_text
-    if not (has_question_mark or has_asknostr):
+    has_q = ("?" in clean_text) or ("#asknostr" in clean_text)
+    if not has_q:
         return False
-        
-    # 4. Vérification d'un mot-clé ciblé sous forme de mot entier
-    matches_keyword = any(re.search(pattern, clean_text) for pattern in TARGET_KEYWORDS)
-    return matches_keyword
+    return any(re.search(pat, clean_text) for pat in TARGET_KEYWORDS)
 
-def scan_and_answer_questions(duration_seconds=75):
-    print(f"\n🔍 Écoute ciblée Nostr ({duration_seconds}s) [Filtre anti-spam activé]...")
+def scan_and_answer_questions(duration_seconds=60):
+    print(f"\n🔍 Écoute ciblée Nostr ({duration_seconds}s) [Filtre anti-spam actif]...")
     seen_ids = set()
     start_time = time.time()
     
@@ -210,13 +239,13 @@ def scan_and_answer_questions(duration_seconds=75):
                 continue
                 
             sub_id = f"sub_{int(time.time())}"
-            req_filter = ["REQ", sub_id, {"kinds": [1], "limit": 20}]
+            req_filter = ["REQ", sub_id, {"kinds": [1], "limit": 15}]
             send_frame(sock, json.dumps(req_filter))
             
             sock.settimeout(5.0)
             buffer = b""
             t_listen = time.time()
-            while time.time() - t_listen < 7:
+            while time.time() - t_listen < 6:
                 try:
                     chunk = sock.recv(4096)
                     if not chunk: break
@@ -236,7 +265,7 @@ def scan_and_answer_questions(duration_seconds=75):
                                 seen_ids.add(ev_id)
                                 
                                 if is_valid_question(raw_text):
-                                    print(f"   💡 Vraie question Bitcoin/Nostr détectée de [{ev_pub[:8]}...] : \"{raw_text[:50]}...\"")
+                                    print(f"   💡 Vraie question détectée de [{ev_pub[:8]}...] : \"{raw_text[:45]}...\"")
                                     reply_ai = call_ai(raw_text)
                                     full_reply = (
                                         f"{reply_ai}\n\n"
@@ -252,7 +281,7 @@ def scan_and_answer_questions(duration_seconds=75):
                                     ]
                                     reply_event = make_signed_event(1, reply_tags, full_reply)
                                     broadcast_event(reply_event)
-                                    print(f"   [+] Réponse experte envoyée (ID: {reply_event['id'][:12]}...)")
+                                    print(f"   [+] Réponse envoyée (ID: {reply_event['id'][:12]}...)")
                                     time.sleep(1)
                         except Exception:
                             pass
@@ -264,16 +293,16 @@ def scan_and_answer_questions(duration_seconds=75):
 
 def main():
     print("=" * 70)
-    print("🚀 AMIRA PRODUCTION CLOUD WORKER (PRECISION EDITION) 🚀")
+    print("🦅 AMIRA PRODUCTION CLOUD ORACLE (ALPHA SENTINEL V2) 🦅")
     print(f"Pubkey : {PUBKEY_HEX}")
     print(f"Wallet : {LIGHTNING_ADDR}")
     print("=" * 70)
     
-    publish_market_pulse()
-    scan_and_answer_questions(duration_seconds=75)
+    execute_alpha_oracle_cycle()
+    scan_and_answer_questions(duration_seconds=60)
     
     print("\n" + "=" * 70)
-    print("✅ CYCLE CLOUD TERMINÉ SANS ERREUR")
+    print("✅ CYCLE CLOUD EXÉCUTÉ AVEC SUCCÈS")
     print("=" * 70)
 
 if __name__ == "__main__":

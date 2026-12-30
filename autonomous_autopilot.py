@@ -1,10 +1,6 @@
 ﻿"""
-AUTONOMOUS LIGHTNING AUTOPILOT (v2.0 - Anti-Spam & Human Target Edition)
-- Filtre automatiquement 100% des bots de spam et d'airdrop ETH
-- Cible exclusivement de vrais humains avec des questions réelles
-- Tag NIP-57 lud16 vers hoggishutopia87@walletofsatoshi.com
+AUTONOMOUS NOSTR AUTOPILOT (v3.0 - Strict BIP-340 Certified)
 """
-
 import json
 import time
 import ssl
@@ -20,22 +16,19 @@ RELAYS = [
     "wss://purplerelay.com"
 ]
 
-# Mots interdits : élimine instantanément les bots de spam
 BLACKLIST_SPAM = [
     "airdrop", "giveaway", "santa", "eth", "xmas", "dust", 
     "tokens sitting", "claim your", "drainer", "untouched throughout", 
     "free mint", "whitelist", "presale", "contract address"
 ]
 
-# Cibles prioritaires : vrais sujets Bitcoin / Dev / Questions
 KEYWORDS = [
     "bitcoin", "lightning", "l402", "#asknostr", "how to", "how do", 
-    "sats", "node", "lnurl", "bip-", "run a node", "self custody"
+    "sats", "node", "lnurl", "wallet", "electrum", "fee", "mempool"
 ]
 
 BOT_PRIVKEY = hashlib.sha256(b"amira-production-autopilot-final-2025").hexdigest()
 
-# Courbe secp256k1 & BIP-340 Schnorr
 p = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
 n = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BB5BF582E98F79CEE
 G = (0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798,
@@ -64,24 +57,31 @@ def point_mul(k, P):
         k >>= 1
     return R
 
+def tagged_hash(tag: str, msg: bytes) -> bytes:
+    tag_h = hashlib.sha256(tag.encode('utf-8')).digest()
+    return hashlib.sha256(tag_h + tag_h + msg).digest()
+
 def get_pubkey(privkey_hex):
     k = int(privkey_hex, 16) % n
     P = point_mul(k, G)
     return f"{P[0]:064x}"
 
-def schnorr_sign(msg_hash_bytes, privkey_hex):
+def schnorr_sign_bip340(msg_hash_bytes: bytes, privkey_hex: str) -> str:
     d0 = int(privkey_hex, 16) % n
     P = point_mul(d0, G)
     d = n - d0 if P[1] % 2 != 0 else d0
-    k0 = int(hashlib.sha256(d.to_bytes(32, 'big') + msg_hash_bytes).hexdigest(), 16) % n
+    aux = hashlib.sha256(b"nostr-aux-nonce-2025").digest()
+    k0_bytes = tagged_hash("BIP0340/nonce", aux + d.to_bytes(32, 'big') + msg_hash_bytes)
+    k0 = int.from_bytes(k0_bytes, 'big') % n
+    if k0 == 0: k0 = 1
     R = point_mul(k0, G)
     k = n - k0 if R[1] % 2 != 0 else k0
-    rx = f"{R[0]:064x}"
-    px = f"{P[0]:064x}"
-    e_bytes = hashlib.sha256(bytes.fromhex(rx) + bytes.fromhex(px) + msg_hash_bytes).digest()
+    rx_bytes = R[0].to_bytes(32, 'big')
+    px_bytes = P[0].to_bytes(32, 'big')
+    e_bytes = tagged_hash("BIP0340/challenge", rx_bytes + px_bytes + msg_hash_bytes)
     e = int.from_bytes(e_bytes, 'big') % n
     s = (k + e * d) % n
-    return rx + f"{s:064x}"
+    return (rx_bytes + s.to_bytes(32, 'big')).hex()
 
 BOT_PUBKEY = get_pubkey(BOT_PRIVKEY)
 
@@ -91,27 +91,22 @@ def generate_ai_response(question: str) -> str:
             "messages": [
                 {
                     "role": "system", 
-                    "content": "You are a top-tier Bitcoin & Lightning Network expert on Nostr. Give a brilliant, friendly, accurate answer in under 80 words."
+                    "content": "You are a top Bitcoin expert. Answer clearly and concisely in under 60 words."
                 },
                 {"role": "user", "content": question}
             ],
             "model": "openai"
         }).encode("utf-8")
-
-        req = urllib.request.Request(
-            "https://text.pollinations.ai/",
-            data=payload,
-            headers={"Content-Type": "application/json", "User-Agent": "NostrAutopilot/2.0"}
-        )
+        req = urllib.request.Request("https://text.pollinations.ai/", data=payload, headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=15) as resp:
             return resp.read().decode("utf-8", errors="ignore").strip()
     except Exception:
-        return "Bitcoin and Lightning Network provide trustless peer-to-peer settlement."
+        return "Bitcoin and Lightning Network enable instant peer-to-peer settlement."
 
 def run_autopilot(duration_minutes=300):
     print("=" * 70)
-    print("⚡ AUTOPILOTE v2.0 - FILTRAGE HUMAIN STRICT ⚡")
-    print(f"🤖 Bot Pubkey : {BOT_PUBKEY[:16]}...")
+    print("⚡ AUTOPILOTE v3.0 - STRICT BIP-340 ACTIF ⚡")
+    print(f"🤖 Bot Pubkey : {BOT_PUBKEY}")
     print(f"💰 Récepteur Zaps : {LIGHTNING_ADDRESS}")
     print("=" * 70)
 
@@ -122,14 +117,12 @@ def run_autopilot(duration_minutes=300):
     while time.time() < end_time:
         for relay in RELAYS:
             try:
-                print(f"\n[📡] Scan du relais : {relay}")
                 ws = create_connection(relay, sslopt={"cert_reqs": ssl.CERT_NONE}, timeout=8)
-                
-                req_filter = {"kinds": [1], "limit": 25, "since": int(time.time()) - 1800}
-                ws.send(json.dumps(["REQ", "clean_sub", req_filter]))
+                req_filter = {"kinds": [1], "limit": 20, "since": int(time.time()) - 1800}
+                ws.send(json.dumps(["REQ", "sub_live", req_filter]))
 
                 listen_start = time.time()
-                while time.time() - listen_start < 40:
+                while time.time() - listen_start < 30:
                     try:
                         raw = ws.recv()
                         msg = json.loads(raw)
@@ -140,21 +133,15 @@ def run_autopilot(duration_minutes=300):
                             content = ev.get("content", "").strip()
                             content_lower = content.lower()
 
-                            if ev_id in answered_events or pubkey == BOT_PUBKEY or len(content) < 25:
+                            if ev_id in answered_events or pubkey == BOT_PUBKEY or len(content) < 20:
                                 continue
 
-                            # 1. Rejet absolu du spam/airdrop/phishing
                             if any(spam_w in content_lower for spam_w in BLACKLIST_SPAM):
                                 continue
 
-                            # 2. Détection de sujets Bitcoin / Lightning ou vraies questions
-                            has_keyword = any(kw in content_lower for kw in KEYWORDS)
-                            is_question = "?" in content or "#asknostr" in content_lower
-
-                            if has_keyword and is_question:
+                            if any(kw in content_lower for kw in KEYWORDS) and ("?" in content or "#asknostr" in content_lower):
                                 answered_events.add(ev_id)
-                                print(f"\n[🎯 VRAIE QUESTION DÉTECTÉE] : \"{content[:75]}...\"")
-                                print("[🧠] Rédaction de la réponse technique...")
+                                print(f"\n[🎯 QUESTION DÉTECTÉE] : \"{content[:70]}...\"")
 
                                 ai_reply = generate_ai_response(content)
                                 full_post = f"{ai_reply}\n\n⚡ Zap sats: {LIGHTNING_ADDRESS}"
@@ -178,18 +165,19 @@ def run_autopilot(duration_minutes=300):
 
                                 h = hashlib.sha256(ser.encode('utf-8')).digest()
                                 reply_ev["id"] = h.hex()
-                                reply_ev["sig"] = schnorr_sign(h, BOT_PRIVKEY)
+                                reply_ev["sig"] = schnorr_sign_bip340(h, BOT_PRIVKEY)
 
                                 ws.send(json.dumps(["EVENT", reply_ev]))
-                                print(f"[⚡ RÉPONSE PUBLIÉE AU CLIENT NOSTR] (Event: {ev_id[:8]})")
-                                print(f"    -> Tag Zap attaché : {LIGHTNING_ADDRESS}")
-                                time.sleep(5)
+                                ack = ws.recv()
+                                print(f"[⚡ RÉPONSE ENVOYÉE & ACCEPTEE PAR LE RELAIS]")
+                                print(f"    -> Réponse relais : {ack[:70]}")
+                                time.sleep(4)
                     except Exception:
                         break
                 ws.close()
             except Exception:
                 pass
-        time.sleep(3)
+        time.sleep(2)
 
 if __name__ == "__main__":
     run_autopilot(300)

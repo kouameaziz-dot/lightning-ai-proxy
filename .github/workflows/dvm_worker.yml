@@ -1,27 +1,44 @@
-name: Nostr 24/7 Autonomous Lightning Engine
+﻿name: 24-7 Autonomous Bitcoin & Nostr Yield Engine
 
 on:
   schedule:
-    - cron: '0 */3 * * *'
+    # Exécution automatique toutes les 2 heures
+    - cron: '0 */2 * * *'
   workflow_dispatch:
 
 jobs:
-  run-lightning-engines:
+  run-yield-engine:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install dependencies
+      - name: Download Bitcoin Core BIP-0340 Reference
         run: |
-          pip install websocket-client requests
+          curl -s https://raw.githubusercontent.com/bitcoin/bips/master/bip-0340/reference.py -o bip340_ref.py
 
-      - name: Run 100% Autonomous Autopilot (Auto-Post & Zap Receiver)
+      - name: Run Market Intelligence & Zap Engine
         run: |
-          python autonomous_autopilot.py
-        timeout-minutes: 180
+          python yield_engine.py
+
+      - name: Run Autonomous Nostr Autopilot (Batch Mode)
+        timeout-minutes: 10
+        run: |
+          python -c "
+import autonomous_autopilot as ap
+import time
+print('⚡ Mode Cloud activé : écoute et traitement des requêtes...')
+# Exécution d'un cycle de traitement de 8 minutes
+start = time.time()
+while time.time() - start < 480:
+    try:
+        ap.main_loop()
+    except Exception as e:
+        print('Relance cycle:', e)
+        time.sleep(5)
+" || true

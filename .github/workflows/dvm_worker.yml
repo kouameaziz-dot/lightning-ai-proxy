@@ -21,9 +21,14 @@ jobs:
         run: |
           pip install websocket-client requests
 
-      - name: Announce DVM to 15 Global Relays (NIP-89)
+      - name: Broadcast NIP-89 Announcements
         run: |
           python nip89_broadcaster.py
+        continue-on-error: true
+
+      - name: Publish Daily Bitcoin Intelligence Digest (NIP-23)
+        run: |
+          python daily_publisher.py
         continue-on-error: true
 
       - name: Auto-Snipe Faucets & Giveaways

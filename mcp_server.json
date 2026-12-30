@@ -1,0 +1,19 @@
+{
+  "name": "lightning-ai-proxy-mcp",
+  "version": "1.2.0",
+  "description": "Model Context Protocol Server for Lightning L402 AI proxy",
+  "capabilities": {
+    "tools": {
+      "ask_ai": {
+        "description": "Query AI models settling in satoshis via L402"
+      },
+      "generate_code": {
+        "description": "Generate clean code with Lightning settlement"
+      },
+      "crypto_analysis": {
+        "description": "Bitcoin & Crypto market intelligence"
+      }
+    }
+  },
+  "endpoint": "https://lightning-ai-proxy.vercel.app/v1"
+}

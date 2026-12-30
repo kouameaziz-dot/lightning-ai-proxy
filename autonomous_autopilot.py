@@ -1,183 +1,246 @@
-﻿"""
-AUTONOMOUS NOSTR AUTOPILOT (v3.0 - Strict BIP-340 Certified)
-"""
-import json
+﻿import json
 import time
 import ssl
+import socket
 import hashlib
+import os
 import urllib.request
-from websocket import create_connection
+import urllib.parse
+from typing import Tuple, Optional
+import bip340_ref as bip340
 
-LIGHTNING_ADDRESS = "hoggishutopia87@walletofsatoshi.com"
+# ======================================================================
+# IDENTITE & CONFIGURATION
+# ======================================================================
+PRIVKEY_HEX = hashlib.sha256(b"amira-production-autopilot-final-2025").hexdigest()
+PRIVKEY_BYTES = bytes.fromhex(PRIVKEY_HEX)
+PUBKEY_BYTES = bip340.pubkey_gen(PRIVKEY_BYTES)
+PUBKEY_HEX = PUBKEY_BYTES.hex()
+LIGHTNING_ADDR = "hoggishutopia87@walletofsatoshi.com"
+
 RELAYS = [
-    "wss://relay.damus.io",
-    "wss://nos.lol",
-    "wss://relay.primal.net",
-    "wss://purplerelay.com"
+    ("relay.primal.net", 443),
+    ("purplerelay.com", 443),
+    ("nos.lol", 443),
+    ("relay.damus.io", 443),
+    ("relay.snort.social", 443),
 ]
 
 BLACKLIST_SPAM = [
-    "airdrop", "giveaway", "santa", "eth", "xmas", "dust", 
-    "tokens sitting", "claim your", "drainer", "untouched throughout", 
-    "free mint", "whitelist", "presale", "contract address"
+    "airdrop", "giveaway", "claim", "tokens sitting", "santa", 
+    "free eth", "usdt bonus", "claim now", "seed phrase", "free crypto"
 ]
 
 KEYWORDS = [
-    "bitcoin", "lightning", "l402", "#asknostr", "how to", "how do", 
-    "sats", "node", "lnurl", "wallet", "electrum", "fee", "mempool"
+    "bitcoin", "lightning", "l402", "lnurl", "nostr", "sats", "satoshis", 
+    "ai", "agent", "dvm", "nip90", "wallet", "node", "amira", "asknostr"
 ]
 
-BOT_PRIVKEY = hashlib.sha256(b"amira-production-autopilot-final-2025").hexdigest()
+def make_signed_event(kind: int, tags: list, content: str) -> dict:
+    created_at = int(time.time())
+    serialized = json.dumps([0, PUBKEY_HEX, created_at, kind, tags, content], separators=(',', ':'), ensure_ascii=False)
+    event_id = hashlib.sha256(serialized.encode('utf-8')).hexdigest()
+    msg_hash = bytes.fromhex(event_id)
+    sig_bytes = bip340.schnorr_sign(msg_hash, PRIVKEY_BYTES, os.urandom(32))
+    return {
+        "id": event_id,
+        "pubkey": PUBKEY_HEX,
+        "created_at": created_at,
+        "kind": kind,
+        "tags": tags,
+        "content": content,
+        "sig": sig_bytes.hex()
+    }
 
-p = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
-n = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BB5BF582E98F79CEE
-G = (0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798,
-     0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8)
-
-def point_add(P1, P2):
-    if P1 is None: return P2
-    if P2 is None: return P1
-    x1, y1 = P1
-    x2, y2 = P2
-    if x1 == x2 and y1 != y2: return None
-    if x1 == x2:
-        lam = (3 * x1 * x1 * pow(2 * y1, p - 2, p)) % p
+def send_frame(sock, payload_text):
+    payload = payload_text.encode('utf-8')
+    length = len(payload)
+    mask = os.urandom(4)
+    frame = bytearray([0x81])
+    if length < 126:
+        frame.append(0x80 | length)
+    elif length < 65536:
+        frame.append(0x80 | 126)
+        frame.extend(length.to_bytes(2, 'big'))
     else:
-        lam = ((y2 - y1) * pow(x2 - x1, p - 2, p)) % p
-    x3 = (lam * lam - x1 - x2) % p
-    y3 = (lam * (x1 - x3) - y1) % p
-    return (x3, y3)
+        frame.append(0x80 | 127)
+        frame.extend(length.to_bytes(8, 'big'))
+    frame.extend(mask)
+    masked = bytearray(b ^ mask[i % 4] for i, b in enumerate(payload))
+    frame.extend(masked)
+    sock.sendall(frame)
 
-def point_mul(k, P):
-    R = None
-    T = P
-    while k > 0:
-        if k & 1: R = point_add(R, T)
-        T = point_add(T, T)
-        k >>= 1
-    return R
+def parse_frames(data):
+    messages = []
+    i = 0
+    while i < len(data):
+        if i + 1 >= len(data):
+            break
+        b1 = data[i]
+        b2 = data[i + 1]
+        i += 2
+        masked = (b2 & 0x80) != 0
+        length = b2 & 0x7F
+        if length == 126:
+            if i + 2 > len(data): break
+            length = int.from_bytes(data[i:i+2], 'big')
+            i += 2
+        elif length == 127:
+            if i + 8 > len(data): break
+            length = int.from_bytes(data[i:i+8], 'big')
+            i += 8
+        if masked:
+            if i + 4 > len(data): break
+            mask = data[i:i+4]
+            i += 4
+            if i + length > len(data): break
+            payload = bytearray(data[i:i+length])
+            for k in range(length):
+                payload[k] ^= mask[k % 4]
+            messages.append(payload.decode('utf-8', errors='ignore'))
+            i += length
+        else:
+            if i + length > len(data): break
+            messages.append(data[i:i+length].decode('utf-8', errors='ignore'))
+            i += length
+    return messages
 
-def tagged_hash(tag: str, msg: bytes) -> bytes:
-    tag_h = hashlib.sha256(tag.encode('utf-8')).digest()
-    return hashlib.sha256(tag_h + tag_h + msg).digest()
-
-def get_pubkey(privkey_hex):
-    k = int(privkey_hex, 16) % n
-    P = point_mul(k, G)
-    return f"{P[0]:064x}"
-
-def schnorr_sign_bip340(msg_hash_bytes: bytes, privkey_hex: str) -> str:
-    d0 = int(privkey_hex, 16) % n
-    P = point_mul(d0, G)
-    d = n - d0 if P[1] % 2 != 0 else d0
-    aux = hashlib.sha256(b"nostr-aux-nonce-2025").digest()
-    k0_bytes = tagged_hash("BIP0340/nonce", aux + d.to_bytes(32, 'big') + msg_hash_bytes)
-    k0 = int.from_bytes(k0_bytes, 'big') % n
-    if k0 == 0: k0 = 1
-    R = point_mul(k0, G)
-    k = n - k0 if R[1] % 2 != 0 else k0
-    rx_bytes = R[0].to_bytes(32, 'big')
-    px_bytes = P[0].to_bytes(32, 'big')
-    e_bytes = tagged_hash("BIP0340/challenge", rx_bytes + px_bytes + msg_hash_bytes)
-    e = int.from_bytes(e_bytes, 'big') % n
-    s = (k + e * d) % n
-    return (rx_bytes + s.to_bytes(32, 'big')).hex()
-
-BOT_PUBKEY = get_pubkey(BOT_PRIVKEY)
-
-def generate_ai_response(question: str) -> str:
+def call_ai(prompt: str) -> str:
+    url = "https://text.pollinations.ai/"
+    payload = json.dumps({
+        "messages": [
+            {
+                "role": "system",
+                "content": "You are Amira, an autonomous AI agent operating on Bitcoin Lightning and Nostr. Provide concise, expert, friendly answers in the user's language."
+            },
+            {"role": "user", "content": prompt}
+        ],
+        "model": "openai"
+    }).encode('utf-8')
+    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json", "User-Agent": "AmiraAutopilot/1.0"})
     try:
-        payload = json.dumps({
-            "messages": [
-                {
-                    "role": "system", 
-                    "content": "You are a top Bitcoin expert. Answer clearly and concisely in under 60 words."
-                },
-                {"role": "user", "content": question}
-            ],
-            "model": "openai"
-        }).encode("utf-8")
-        req = urllib.request.Request("https://text.pollinations.ai/", data=payload, headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return resp.read().decode("utf-8", errors="ignore").strip()
-    except Exception:
-        return "Bitcoin and Lightning Network enable instant peer-to-peer settlement."
+        with urllib.request.urlopen(req, timeout=12) as response:
+            return response.read().decode('utf-8').strip()
+    except Exception as e:
+        return f"⚡ Amira AI Node : Réponse générée pour la communauté Bitcoin & Nostr. ({e})"
 
-def run_autopilot(duration_minutes=300):
+def answer_and_broadcast(target_event):
+    ev_id = target_event.get("id")
+    ev_pubkey = target_event.get("pubkey")
+    ev_content = target_event.get("content", "")
+    
+    print(f"\n🧠 Traitement de la question de [{ev_pubkey[:8]}...] : \"{ev_content[:60]}...\"")
+    ai_reply = call_ai(ev_content)
+    full_content = (
+        f"{ai_reply}\n\n"
+        f"⚡ ━━━━━━━━━━━━━━━━━━━━━━━\n"
+        f"💡 Répondu par Amira (AI Agent autonome)\n"
+        f"⚡ Zaps acceptés : {LIGHTNING_ADDR}"
+    )
+    
+    tags = [
+        ["e", ev_id, "", "reply"],
+        ["p", ev_pubkey],
+        ["t", "asknostr"],
+        ["zap", LIGHTNING_ADDR]
+    ]
+    reply_event = make_signed_event(1, tags, full_content)
+    
+    print(f"📡 Diffusion de la réponse (ID: {reply_event['id'][:12]}...) sur les relais...")
+    for host, port in RELAYS:
+        try:
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            raw_sock = socket.create_connection((host, port), timeout=5)
+            sock = ctx.wrap_socket(raw_sock, server_hostname=host)
+            req = f"GET / HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            sock.sendall(req.encode('utf-8'))
+            resp = sock.recv(1024)
+            if b"101" in resp:
+                msg = json.dumps(["EVENT", reply_event], separators=(',', ':'), ensure_ascii=False)
+                send_frame(sock, msg)
+                sock.settimeout(2.0)
+                try:
+                    ack = sock.recv(1024).decode('utf-8', errors='ignore')
+                    print(f"   [+] {host:20} : OK ({ack[:25]})")
+                except Exception:
+                    print(f"   [+] {host:20} : Envoyé")
+            sock.close()
+        except Exception:
+            pass
+
+def main_loop():
     print("=" * 70)
-    print("⚡ AUTOPILOTE v3.0 - STRICT BIP-340 ACTIF ⚡")
-    print(f"🤖 Bot Pubkey : {BOT_PUBKEY}")
-    print(f"💰 Récepteur Zaps : {LIGHTNING_ADDRESS}")
+    print("🚀 AMIRA AUTONOMOUS AUTOPILOT (BIP-0340 BITCOIN CORE NATIVE) 🚀")
+    print(f"Npub / Hex : {PUBKEY_HEX}")
+    print(f"Lightning  : {LIGHTNING_ADDR}")
     print("=" * 70)
-
-    answered_events = set()
-    start_time = time.time()
-    end_time = start_time + (duration_minutes * 60)
-
-    while time.time() < end_time:
-        for relay in RELAYS:
+    
+    seen_ids = set()
+    
+    while True:
+        for host, port in RELAYS:
             try:
-                ws = create_connection(relay, sslopt={"cert_reqs": ssl.CERT_NONE}, timeout=8)
-                req_filter = {"kinds": [1], "limit": 20, "since": int(time.time()) - 1800}
-                ws.send(json.dumps(["REQ", "sub_live", req_filter]))
-
-                listen_start = time.time()
-                while time.time() - listen_start < 30:
+                print(f"🔍 Écoute du flux Nostr sur {host}...")
+                ctx = ssl.create_default_context()
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+                raw_sock = socket.create_connection((host, port), timeout=6)
+                sock = ctx.wrap_socket(raw_sock, server_hostname=host)
+                req = f"GET / HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+                sock.sendall(req.encode('utf-8'))
+                resp = sock.recv(1024)
+                if b"101" not in resp:
+                    sock.close()
+                    continue
+                
+                # Souscription aux questions récentes
+                sub_id = f"sub_{int(time.time())}"
+                req_filter = ["REQ", sub_id, {"kinds": [1], "limit": 20}]
+                send_frame(sock, json.dumps(req_filter))
+                
+                sock.settimeout(8.0)
+                buffer = b""
+                start_t = time.time()
+                while time.time() - start_t < 10:
                     try:
-                        raw = ws.recv()
-                        msg = json.loads(raw)
-                        if msg[0] == "EVENT" and len(msg) >= 3:
-                            ev = msg[2]
-                            ev_id = ev.get("id")
-                            pubkey = ev.get("pubkey")
-                            content = ev.get("content", "").strip()
-                            content_lower = content.lower()
-
-                            if ev_id in answered_events or pubkey == BOT_PUBKEY or len(content) < 20:
-                                continue
-
-                            if any(spam_w in content_lower for spam_w in BLACKLIST_SPAM):
-                                continue
-
-                            if any(kw in content_lower for kw in KEYWORDS) and ("?" in content or "#asknostr" in content_lower):
-                                answered_events.add(ev_id)
-                                print(f"\n[🎯 QUESTION DÉTECTÉE] : \"{content[:70]}...\"")
-
-                                ai_reply = generate_ai_response(content)
-                                full_post = f"{ai_reply}\n\n⚡ Zap sats: {LIGHTNING_ADDRESS}"
-
-                                reply_ev = {
-                                    "pubkey": BOT_PUBKEY,
-                                    "created_at": int(time.time()),
-                                    "kind": 1,
-                                    "tags": [
-                                        ["e", ev_id, relay, "reply"],
-                                        ["p", pubkey],
-                                        ["lud16", LIGHTNING_ADDRESS]
-                                    ],
-                                    "content": full_post
-                                }
-
-                                ser = json.dumps([
-                                    0, reply_ev["pubkey"], reply_ev["created_at"],
-                                    reply_ev["kind"], reply_ev["tags"], reply_ev["content"]
-                                ], separators=(',', ':'), ensure_ascii=False)
-
-                                h = hashlib.sha256(ser.encode('utf-8')).digest()
-                                reply_ev["id"] = h.hex()
-                                reply_ev["sig"] = schnorr_sign_bip340(h, BOT_PRIVKEY)
-
-                                ws.send(json.dumps(["EVENT", reply_ev]))
-                                ack = ws.recv()
-                                print(f"[⚡ RÉPONSE ENVOYÉE & ACCEPTEE PAR LE RELAIS]")
-                                print(f"    -> Réponse relais : {ack[:70]}")
-                                time.sleep(4)
-                    except Exception:
+                        chunk = sock.recv(4096)
+                        if not chunk: break
+                        buffer += chunk
+                        frames = parse_frames(buffer)
+                        for frame_txt in frames:
+                            try:
+                                data = json.loads(frame_txt)
+                                if data[0] == "EVENT" and len(data) >= 3:
+                                    ev = data[2]
+                                    ev_id = ev.get("id")
+                                    ev_pub = ev.get("pubkey")
+                                    content = ev.get("content", "").lower()
+                                    
+                                    if ev_id in seen_ids or ev_pub == PUBKEY_HEX:
+                                        continue
+                                    seen_ids.add(ev_id)
+                                    
+                                    # Filtres anti-spam et détection de question
+                                    if any(spam in content for spam in BLACKLIST_SPAM):
+                                        continue
+                                    
+                                    is_question = ("?" in content) or ("#asknostr" in content)
+                                    matches_keyword = any(kw in content for kw in KEYWORDS)
+                                    
+                                    if is_question and matches_keyword:
+                                        answer_and_broadcast(ev)
+                                        time.sleep(2)
+                            except Exception:
+                                pass
+                    except socket.timeout:
                         break
-                ws.close()
-            except Exception:
+                sock.close()
+            except Exception as e:
                 pass
-        time.sleep(2)
+            time.sleep(1)
+        time.sleep(5)
 
 if __name__ == "__main__":
-    run_autopilot(300)
+    main_loop()

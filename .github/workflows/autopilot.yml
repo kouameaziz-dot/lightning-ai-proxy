@@ -1,0 +1,31 @@
+﻿name: AMIRA Autonomous 24/7 Swarm
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'  # S'exécute automatiquement toutes les 30 minutes
+  workflow_dispatch:        # Permet de forcer l'exécution manuelle en 1 clic
+  push:
+    branches:
+      - main
+
+jobs:
+  run-swarm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          pip install requests websocket-client
+
+      - name: Execute Autonomous Oracle Worker
+        env:
+          NOSTR_PRIVATE_KEY: ${{ secrets.NOSTR_PRIVATE_KEY }}
+        run: |
+          python cloud_worker.py

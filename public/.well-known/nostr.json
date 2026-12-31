@@ -1,0 +1,13 @@
+{
+  "names": {
+    "_": "0b87e595186ac2ed356469e5aaf935607c90c56899b2d9a297c11031f4691f61",
+    "amira": "0b87e595186ac2ed356469e5aaf935607c90c56899b2d9a297c11031f4691f61"
+  },
+  "relays": {
+    "0b87e595186ac2ed356469e5aaf935607c90c56899b2d9a297c11031f4691f61": [
+      "wss://relay.primal.net",
+      "wss://purplerelay.com",
+      "wss://relay.snort.social"
+    ]
+  }
+}

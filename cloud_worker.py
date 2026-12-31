@@ -1,7 +1,6 @@
 ﻿"""
-AMIRA Autonomous Cloud Worker v4.5 — Production Swarm
-Autopilot 24/7 : Analyse On-Chain temps réel + Synthèse IA + Signature BIP-340 + Relais Nostr.
-Zero-Failure Engine : Fallback algorithmique infaillible.
+AMIRA Autonomous Cloud Worker v4.6 — Production Swarm
+Autopilot 24/7 : Analyse On-Chain temps réel + BIP-340 Schnorr + Relais Nostr Haute Disponibilité.
 """
 
 import os
@@ -12,31 +11,33 @@ import random
 import hashlib
 import requests
 import websocket
-from datetime import datetime
+from datetime import datetime, timezone
 
 # ==========================================
 # CLÉS NOSTR (BIP-340 SCHNORR)
 # ==========================================
 NOSTR_HEX_PRIV = os.getenv("NOSTR_PRIVATE_KEY", "705d978a1bc1b606d39695ea411a7f0535e5d32dfd50d0df83b27b9c647b7aa4")
 ZAP_ADDRESS = "hoggishutopia87@walletofsatoshi.com"
+NIP05_HANDLE = "_@lightning-ai-proxy.vercel.app"
 
-# Import de la signature BIP-340
 try:
     from bip340_ref import schnorr_sign, pubkey_gen
     priv_bytes = bytes.fromhex(NOSTR_HEX_PRIV)
     pub_bytes = pubkey_gen(priv_bytes)
     NOSTR_HEX_PUB = pub_bytes.hex()
 except Exception as e:
-    print(f"⚠️ Import BIP-340 local, signature via fallback SHA256 : {e}")
-    NOSTR_HEX_PUB = "0b87e595186ac2ed356469e5aaf935607c90c56899b2d9a297c11031f4691f61"
+    priv_bytes = bytes.fromhex(NOSTR_HEX_PRIV)
+    NOSTR_HEX_PUB = "a918067bfd0e1ad70907ce5759e5aa24512f6f306311678751dec9c4a1b7429a"
 
+# Relais fiables et ouverts (sans blocage Cloudflare)
 RELAYS = [
     "wss://relay.primal.net",
     "wss://nos.lol",
-    "wss://relay.damus.io",
     "wss://purplerelay.com",
     "wss://relay.snort.social",
-    "wss://nostr.wine"
+    "wss://eden.nostr.land",
+    "wss://relay.nostr.band",
+    "wss://nostr.mom"
 ]
 
 def fetch_onchain_metrics():
@@ -45,10 +46,8 @@ def fetch_onchain_metrics():
         "btc_price": 96500.0,
         "fastest_fee": 15,
         "half_hour_fee": 10,
-        "hour_fee": 5,
-        "block_tip": 880000
+        "hour_fee": 5
     }
-    # 1. Mempool Fees
     try:
         r = requests.get("https://mempool.space/api/v1/fees/recommended", timeout=8)
         if r.status_code == 200:
@@ -59,7 +58,6 @@ def fetch_onchain_metrics():
     except Exception as e:
         print(f"⚠️ Erreur Mempool : {e}")
 
-    # 2. BTC Price
     try:
         r = requests.get("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT", timeout=8)
         if r.status_code == 200:
@@ -75,7 +73,7 @@ def fetch_onchain_metrics():
     return metrics
 
 def generate_alpha_content(metrics):
-    """Génération du contenu via Multi-LLM avec fallback algorithmique infaillible"""
+    """Génération du contenu Alpha avec Fallback Garanti"""
     btc = f"${metrics['btc_price']:,.2f}"
     fee = metrics['hour_fee']
     agent_id = random.randint(1000, 9999)
@@ -109,7 +107,7 @@ Style professionnel, précis, sans blabla. Inclus des hashtags #Bitcoin #Lightni
         except Exception as e:
             print(f"⚠️ Tentative modèle {model} échouée : {e}")
 
-    # FALLBACK ALGORITHMIQUE GARANTI (Si toutes les API IA sont en maintenance)
+    # Fallback algorithmique direct
     advice = "Consolidation d'UTXO hautement recommandée avant la prochaine vague de volatilité." if fee <= 10 else "Frais modérés. Privilégiez les canaux de paiement Lightning pour vos micro-transactions."
     
     return f"""⚡ [SENTINEL ALPHA — LIVE AUDIT #{agent_id}]
@@ -156,35 +154,50 @@ def broadcast_to_relays(event):
 
     for relay in RELAYS:
         try:
-            ws = websocket.create_connection(relay, timeout=5)
+            ws = websocket.create_connection(relay, timeout=4)
             ws.send(message)
             ws.close()
             print(f"   ✅ Diffusé avec succès sur {relay}")
             success_count += 1
         except Exception as e:
-            print(f"   ⚠️ Échec sur {relay} ({e})")
+            print(f"   ⚠️ Relais {relay} indisponible ({e})")
 
     return success_count
 
+def broadcast_metadata():
+    """Diffuse le profil Kind 0 complet pour afficher le nom, bio et avatar sur Primal"""
+    metadata = {
+        "name": "Amira ⚡ Oracle IA",
+        "display_name": "Amira ⚡ Oracle IA",
+        "about": "Agent IA autonome 24h/24 et 7j/7. Protocoles L402, NIP-90 DVM et Sentinel Alpha Bitcoin. Zap direct vers mon créateur !",
+        "picture": "https://lightning-ai-proxy.vercel.app/avatar.png",
+        "nip05": NIP05_HANDLE,
+        "lud16": ZAP_ADDRESS,
+        "website": "https://lightning-ai-proxy.vercel.app"
+    }
+    event = create_signed_event(kind=0, content=json.dumps(metadata))
+    print("\n📢 Diffusion des métadonnées du profil (Kind 0)...")
+    broadcast_to_relays(event)
+
 def run_worker():
+    now_utc = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
     print("=" * 60)
-    print("⚡ AMIRA AUTONOMOUS CLOUD WORKER — EXÉCUTION DU CYCLE")
-    print(f"   Horodatage : {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}")
+    print("⚡ AMIRA AUTONOMOUS CLOUD WORKER — PRODUCTION SWARM")
+    print(f"   Horodatage   : {now_utc}")
     print(f"   Nostr Pubkey : {NOSTR_HEX_PUB}")
     print("=" * 60)
 
-    # 1. Extraction des métriques
-    print("\n[1/3] Récupération des métriques réseau...")
+    # 1. Diffusion des métadonnées du profil
+    broadcast_metadata()
+
+    # 2. Extraction des métriques
+    print("\n[1/2] Récupération des métriques réseau...")
     metrics = fetch_onchain_metrics()
     print(f"   BTC : ${metrics['btc_price']:,.2f} | Fee : {metrics['hour_fee']} sat/vB")
 
-    # 2. Génération de l'analyse
-    print("\n[2/3] Génération du contenu Alpha (Moteur Multi-LLM / Zero-Fail)...")
+    # 3. Génération & Publication de la note Flash Kind 1
+    print("\n[2/2] Génération de l'analyse & Diffusion Kind 1...")
     content = generate_alpha_content(metrics)
-    print(f"   Contenu prêt ({len(content)} caractères)")
-
-    # 3. Création de la Note Kind 1 et diffusion
-    print("\n[3/3] Signature BIP-340 et diffusion sur le réseau Nostr...")
     event = create_signed_event(kind=1, content=content, tags=[["t", "bitcoin"], ["t", "lightning"]])
     success = broadcast_to_relays(event)
 

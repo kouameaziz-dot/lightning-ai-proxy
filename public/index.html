@@ -42,22 +42,43 @@
         <div>
           <div class="flex items-center space-x-2">
             <h1 class="font-bold text-lg tracking-tight text-white">AMIRA Execution Core</h1>
-            <span class="bg-amber-500/10 text-amber-400 text-xs px-2 py-0.5 rounded-full border border-amber-500/30">Mode Directive v4.3</span>
+            <span class="bg-amber-500/10 text-amber-400 text-xs px-2 py-0.5 rounded-full border border-amber-500/30">v4.4 Zero-Limit</span>
           </div>
-          <p class="text-xs text-slate-400">Exécution autonome d'ordres techniques, smart contracts et modélisations</p>
+          <p class="text-xs text-slate-400">Exécution autonome d'ordres techniques & smart contracts</p>
         </div>
       </div>
 
-      <div class="flex items-center space-x-3">
-        <button onclick="sendZap()" class="flex items-center space-x-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/40 px-3 py-1.5 rounded-lg text-xs font-medium transition shadow-sm">
-          <span>⚡ Zap 21 Sats</span>
+      <div class="flex items-center space-x-2">
+        <button onclick="toggleTurboModal()" class="bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/30 px-3 py-1.5 rounded-lg text-xs font-medium transition">
+          ⚙️ Clé Turbo (0€)
         </button>
-        <a href="https://primal.net/p/0b87e595186ac2ed356469e5aaf935607c90c56899b2d9a297c11031f4691f61" target="_blank" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium transition">
-          Nostr Identity
-        </a>
+        <button onclick="sendZap()" class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/40 px-3 py-1.5 rounded-lg text-xs font-medium transition shadow-sm">
+          ⚡ Zap Sats
+        </button>
       </div>
     </div>
   </header>
+
+  <!-- TURBO KEY MODAL -->
+  <div id="turboModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-cyber-card border border-cyber-border rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center">
+        <h3 class="text-base font-bold text-white">⚙️ Accélération Turbo Gratuite (0 €)</h3>
+        <button onclick="toggleTurboModal()" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed">
+        Pour supprimer totalement le délai de 45s de l'IP publique sans rien payer, vous pouvez coller une clé API gratuite <strong>Groq Cloud</strong> ou <strong>OpenRouter</strong> (création 100% gratuite sans CB).
+      </p>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1">Clé API Groq (gsk_...) ou OpenRouter (sk-or-...) :</label>
+        <input id="customApiKey" type="password" placeholder="Collez votre clé gratuite ici (Optionnel)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="saveApiKey('')" class="bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 px-3 py-1.5 rounded-lg">Effacer</button>
+        <button onclick="saveCustomKey()" class="bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs px-4 py-1.5 rounded-lg">Sauvegarder</button>
+      </div>
+    </div>
+  </div>
 
   <!-- MAIN -->
   <main class="flex-1 max-w-5xl w-full mx-auto p-4 flex flex-col gap-4">
@@ -76,11 +97,11 @@
       </div>
 
       <div class="flex items-center space-x-2">
-        <span class="text-slate-400">Moteur LLM :</span>
+        <span class="text-slate-400">Canal LLM :</span>
         <select id="modelSelect" class="bg-slate-900 border border-slate-700 text-slate-200 rounded-lg px-2.5 py-1.5 font-medium focus:outline-none focus:border-amber-500">
-          <option value="openai">OpenAI GPT-4o Mini (Exécution Rapide & Précise)</option>
-          <option value="mistral">Mistral Large (Raisonnement Complexe & Logique)</option>
-          <option value="qwen-coder">Qwen 2.5 Coder (Code Exhaustif & Rust)</option>
+          <option value="openai">OpenAI GPT-4o Mini (Ultra-Stable)</option>
+          <option value="mistral">Mistral Large (Logique Élite)</option>
+          <option value="qwen-coder">Qwen 2.5 Coder (Code & Rust)</option>
         </select>
       </div>
 
@@ -94,9 +115,9 @@
       <div class="flex gap-3">
         <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm shrink-0 border border-amber-500/30">⚡</div>
         <div class="space-y-1 max-w-3xl">
-          <div class="text-xs font-semibold text-amber-400">AMIRA Core (Mode Exécution Activé)</div>
+          <div class="text-xs font-semibold text-amber-400">AMIRA Core (Mode Direct)</div>
           <div class="bg-slate-900/90 border border-slate-800 rounded-2xl rounded-tl-sm p-4 text-sm leading-relaxed text-slate-200 prose prose-invert">
-            <p>Moteur d'exécution prêt. Donnez directement vos ordres techniques :</p>
+            <p>Moteur d'exécution opérationnel. Donnez directement vos ordres techniques :</p>
             <ul>
               <li>Génération intégrale de Smart Contracts (Solidity, Rust, ERC-4337).</li>
               <li>Scripts d'arbitrage DeFi, bots MEV et connecteurs Web3.</li>
@@ -109,7 +130,7 @@
 
     <!-- INPUT -->
     <div class="bg-cyber-card border border-cyber-border rounded-2xl p-2.5 flex items-center gap-2 shadow-2xl">
-      <textarea id="promptInput" rows="1" placeholder="Donnez votre ordre technique (ex: Écris un contrat de staking ERC-20 avec verrouillage temporel complet)..." class="flex-1 bg-transparent text-slate-100 placeholder-slate-500 text-sm px-3 py-2 resize-none focus:outline-none max-h-32" onkeydown="handleKey(event)"></textarea>
+      <textarea id="promptInput" rows="1" placeholder="Donnez votre ordre technique..." class="flex-1 bg-transparent text-slate-100 placeholder-slate-500 text-sm px-3 py-2 resize-none focus:outline-none max-h-32" onkeydown="handleKey(event)"></textarea>
       
       <button id="sendBtn" onclick="sendMessage()" class="bg-amber-500 hover:bg-amber-400 text-black font-semibold text-sm px-5 py-2.5 rounded-xl transition flex items-center gap-1.5 shadow-lg shadow-amber-500/20 shrink-0">
         <span>Exécuter</span>
@@ -121,11 +142,10 @@
 
   <!-- FOOTER -->
   <footer class="border-t border-cyber-border bg-cyber-card py-3 text-center text-xs text-slate-500">
-    <span>AMIRA Core v4.3 — NIP-05: <code>_@lightning-ai-proxy.vercel.app</code> | Lightning: <code>hoggishutopia87@walletofsatoshi.com</code></span>
+    <span>AMIRA Core v4.4 — NIP-05: <code>_@lightning-ai-proxy.vercel.app</code> | Lightning: <code>hoggishutopia87@walletofsatoshi.com</code></span>
   </footer>
 
   <script>
-    // System Prompts configurés en mode exécution directe absolue
     const SYSTEM_PERSONAS = {
       blockchain: "Tu es un terminal d'exécution blockchain de niveau Senior/Staff. Règle absolue : exécute directement chaque ordre technique demandé sans préambule, sans hésitation, sans formules de politesse superflues. Fournis toujours du code Solidity/Rust complet, compilable, prêt pour la production, sans commentaires de type '// TODO' ou omissions. Intègre directement les meilleures pratiques de sécurité (OpenZeppelin, ReentrancyGuard, Checks-Effects-Interactions).",
       defi: "Tu es un moteur d'exécution quantitatif DeFi & MEV. Exécute immédiatement les ordres : équations mathématiques complètes, code de bot d'arbitrage, calculs de slippage, interfaces avec Uniswap/Aave/Curve. Sois direct, ultra-précis et pragmatique.",
@@ -146,6 +166,28 @@
       breaks: true
     });
 
+    function toggleTurboModal() {
+      const modal = document.getElementById('turboModal');
+      modal.classList.toggle('hidden');
+      document.getElementById('customApiKey').value = localStorage.getItem('amira_custom_key') || '';
+    }
+
+    function saveCustomKey() {
+      const key = document.getElementById('customApiKey').value.trim();
+      saveApiKey(key);
+      toggleTurboModal();
+    }
+
+    function saveApiKey(key) {
+      if (key) {
+        localStorage.setItem('amira_custom_key', key);
+        alert("⚡ Clé Turbo enregistrée localement dans votre navigateur !");
+      } else {
+        localStorage.removeItem('amira_custom_key');
+        alert("Clé Turbo supprimée. Retour au mode réseau partagé gratuit.");
+      }
+    }
+
     function handleKey(e) {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -153,41 +195,105 @@
       }
     }
 
-    async function queryPollinations(prompt, systemPrompt, preferredModel) {
-      const modelsToTry = [preferredModel, ...FALLBACK_MODELS.filter(m => m !== preferredModel)];
-      let lastError = null;
+    async function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
 
-      for (const model of modelsToTry) {
-        try {
-          const bodyPayload = {
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: prompt }
-            ],
-            seed: Math.floor(Math.random() * 100000)
-          };
-          if (model) bodyPayload.model = model;
+    async function executeDirectLLM(prompt, systemPrompt, preferredModel, updateStatusCb) {
+      const customKey = localStorage.getItem('amira_custom_key');
 
-          const res = await fetch('https://text.pollinations.ai/', {
+      // 1. Si une clé Turbo Gratuite (Groq / OpenRouter) est configurée
+      if (customKey) {
+        if (customKey.startsWith('gsk_')) {
+          // Groq Free API
+          const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(bodyPayload)
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${customKey}`
+            },
+            body: JSON.stringify({
+              model: "llama-3.3-70b-versatile",
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: prompt }
+              ]
+            })
           });
-
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-          const text = await res.text();
-          if (text.startsWith('{') && text.includes('"error"')) {
-            const errObj = JSON.parse(text);
-            throw new Error(errObj.error?.message || "Model error");
-          }
-
-          if (text && text.trim().length > 0) return text;
-        } catch (err) {
-          lastError = err;
+          const data = await res.json();
+          if (data.choices && data.choices[0]) return data.choices[0].message.content;
+        } else {
+          // OpenRouter Free Models
+          const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${customKey}`
+            },
+            body: JSON.stringify({
+              model: "meta-llama/llama-3.3-70b-instruct:free",
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: prompt }
+              ]
+            })
+          });
+          const data = await res.json();
+          if (data.choices && data.choices[0]) return data.choices[0].message.content;
         }
       }
-      throw lastError || new Error("Erreur de connexion aux modèles.");
+
+      // 2. Moteur Public Pollinations avec Gestion Automatique des Délais
+      const modelsToTry = [preferredModel, ...FALLBACK_MODELS.filter(m => m !== preferredModel)];
+      
+      for (let attempt = 0; attempt < 3; attempt++) {
+        for (const model of modelsToTry) {
+          try {
+            const bodyPayload = {
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: prompt }
+              ],
+              seed: Math.floor(Math.random() * 100000)
+            };
+            if (model) bodyPayload.model = model;
+
+            const res = await fetch('https://text.pollinations.ai/', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(bodyPayload)
+            });
+
+            const text = await res.text();
+
+            // Détection du rate limit réseau
+            if (text.includes("Free limit reached") || text.includes("Please wait")) {
+              const match = text.match(/wait (\d+) seconds/i);
+              const waitSec = match ? parseInt(match[1]) + 1 : 20;
+
+              for (let s = waitSec; s > 0; s--) {
+                updateStatusCb(`⏳ Limite réseau IP détectée. Synchronisation et réexécution automatique dans ${s}s...`);
+                await sleep(1000);
+              }
+              updateStatusCb(`⚡ Relance immédiate de l'ordre...`);
+              continue; // Réessaie après le décompte
+            }
+
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+            if (text.startsWith('{') && text.includes('"error"')) {
+              const errObj = JSON.parse(text);
+              throw new Error(errObj.error?.message || "Erreur modèle");
+            }
+
+            if (text && text.trim().length > 0) return text;
+          } catch (err) {
+            console.warn(`Tentative modèle ${model} échouée :`, err);
+          }
+        }
+      }
+
+      throw new Error("Le canal public est saturé. Réessayez dans quelques instants ou ajoutez une clé Turbo gratuite dans ⚙️ Clé Turbo.");
     }
 
     async function sendMessage() {
@@ -226,10 +332,10 @@
           <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm shrink-0 border border-amber-500/30">
             ⚡
           </div>
-          <div class="space-y-1 max-w-3xl">
-            <div class="text-xs font-semibold text-amber-400">AMIRA Core <span class="text-slate-500">(${model})</span></div>
+          <div class="space-y-1 max-w-3xl w-full">
+            <div class="text-xs font-semibold text-amber-400">AMIRA Core</div>
             <div class="response-content bg-slate-900/90 border border-slate-800 rounded-2xl rounded-tl-sm p-4 text-sm leading-relaxed text-slate-200 prose prose-invert">
-              <span class="animate-pulse text-amber-400">⚡ Exécution immédiate de l'ordre...</span>
+              <span class="status-msg animate-pulse text-amber-400">⚡ Traitement de l'ordre technique...</span>
             </div>
           </div>
         </div>
@@ -239,9 +345,13 @@
 
       try {
         const systemPrompt = SYSTEM_PERSONAS[persona] || SYSTEM_PERSONAS.blockchain;
-        const answer = await queryPollinations(prompt, systemPrompt, model);
-
         const container = document.getElementById(loadingId);
+        const statusSpan = container.querySelector('.status-msg');
+
+        const answer = await executeDirectLLM(prompt, systemPrompt, model, (msg) => {
+          if (statusSpan) statusSpan.textContent = msg;
+        });
+
         if (container) {
           const contentDiv = container.querySelector('.response-content');
           contentDiv.innerHTML = marked.parse(answer);
@@ -250,7 +360,7 @@
         const container = document.getElementById(loadingId);
         if (container) {
           const contentDiv = container.querySelector('.response-content');
-          contentDiv.innerHTML = `<span class="text-red-400">Erreur : ${escapeHtml(err.message)}</span>`;
+          contentDiv.innerHTML = `<span class="text-red-400 font-medium">❌ ${escapeHtml(err.message)}</span>`;
         }
       } finally {
         sendBtn.disabled = false;

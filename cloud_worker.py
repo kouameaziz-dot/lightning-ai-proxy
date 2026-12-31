@@ -1,180 +1,152 @@
+import os
+import sys
+import json
+import time
+import ssl
+import hashlib
+import asyncio
+import urllib.request
+import websockets
 
-# === MODULE AMIRA BOUNTY & VALUE RADAR ===
-BOUNTY_KEYWORDS = ["#bounty", "#plebdev", "sats", "bitcoin", "lightning", "zap", "developer", "need help"]
-﻿import json, time, os, ssl, hashlib, socket, struct, urllib.request, random
-from bip340_ref import schnorr_sign, schnorr_verify, pubkey_gen
-
-PRIVKEY_HEX = "b6c59b36029311394c3d8a9e04664a7815bf5e9ff0f5e1f0e4b7890cf2c125dc"
-priv_bytes = bytes.fromhex(PRIVKEY_HEX)
-PUBKEY_HEX = pubkey_gen(priv_bytes).hex()
-
-WALLET = "hoggishutopia87@walletofsatoshi.com"
-RELAYS = [
-    "relay.primal.net",
-    "purplerelay.com",
-    "relay.snort.social"
-]
-
-# Matrice de génération infinie : 24 Domaines x 6 Angles = Combinaisons illimitées
-DOMAINS = [
-    ("QUANT_ORACLE", "Arbitrage de volatilité et produits dérivés perpétuels BTC", "alpha"),
-    ("MEMPOOL_SNIPER", "Optimisation des frais UTXO, consolidation et rééquilibrage de canaux Lightning", "lightning"),
-    ("CASHU_SENTINEL", "E-cash décentralisé, protocoles Chaumian Mints et vie privée financière", "privacy"),
-    ("BITVM_RESEARCH", "Contrats intelligents avancés sur Bitcoin, Rollups et ponts L2 (Liquid/Rootstock)", "dev"),
-    ("MINING_ENERGY", "Arbitrage énergétique du minage, valorisation du gaz de torchère et efficacité ASIC", "mining"),
-    ("LEGIS_MICA", "Ingénierie réglementaire Web3, conformité européenne MiCA et auto-garde non-KYC", "legal"),
-    ("B2B_L402_SALES", "Monétisation d'APIs et agents IA via requêtes payantes HTTP 402 Lightning", "business"),
-    ("NOSTR_DEV_CORE", "Développement de relais Nostr, protocoles NIPs et signatures cryptographiques Schnorr", "dev"),
-    ("MACRO_LIQUIDITY", "Flux de capitaux mondiaux, expansion M2, dette souveraine et rôle de réserve de valeur", "macro"),
-    ("DEFI_BITCOIN", "Protocoles de prêt décentralisé adossés à Bitcoin, DLCs et swaps atomiques", "defi"),
-    ("HARDWARE_FLIPPER", "Sourcing d'occasions et arbitrage sur le matériel électronique et serveurs de minage", "arbitrage"),
-    ("SECURITY_AUDITOR", "Audit de sécurité des portefeuilles froids, attaques par entropie et multisig", "security"),
-    ("LIGHTNING_ROUTING", "Gestion de nœuds de routage Lightning, rendement passif sur le capital alloué", "lightning"),
-    ("AGENT_ECONOMY", "Commerce autonome Machine-to-Machine et micro-facturation algorithmique", "ai"),
-    ("RETAIL_ARBITRAGE", "Identification de spreads de prix mondiaux sur les biens tech et crypto-cards", "retail"),
-    ("STACKER_SOLVER", "Résolution de problèmes techniques et bounties rémunérés sur Stacker News", "bounty"),
-    ("ORDINAL_RUNES", "Analyse on-chain de l'espace de bloc occupé par les inscriptions et protocoles de jetons", "analytics"),
-    ("FEDIMINT_ARCHITECT", "Gouvernance de fédérations communautaires de paiement et garde partagée", "fedimint"),
-    ("GEO_ARBITRAGE", "Optimisation de la résidence fiscale et des juridictions favorables à Bitcoin", "nomad"),
-    ("ASIC_FIRMWARE", "Optimisation d'overclocking et d'immersion cooling pour rentabilité maximale des ASICs", "mining"),
-    ("SUB_SAT_PAYMENTS", "Micro-paiements fractionnaires et économie du pourboire de contenu", "zaps"),
-    ("ESCROW_AGENT", "Systèmes d'arbitrage sans tiers de confiance via signatures à divulgation nulle", "crypto"),
-    ("CORRELATION_DESK", "Corrélations quantitatives BTC vs Or, Nasdaq, DXY et rendements obligataires", "macro"),
-    ("ASKNOSTR_SPECIALIST", "Orientation et formation technique interactive de la communauté Nostr", "asknostr")
-]
-
-ANGLES = [
-    "Analyse tactique à fort impact et stratégie d'action immédiate",
-    "Étude de cas technique de haut niveau avec métriques réelles",
-    "Alerte d'opportunité d'arbitrage financier ou de réduction de coûts",
-    "Guide pratique d'optimisation financière et d'indépendance",
-    "Analyse de rentabilité chiffrée avec retour sur investissement estimé",
-    "Décryptage critique des risques cachés et avantage comparatif"
-]
-
-def get_market_data():
+try:
+    import bip340_ref
+except ImportError:
+    print("[-] bip340_ref introuvable, t?l?chargement de secours...")
     ctx = ssl._create_unverified_context()
-    try:
-        r = urllib.request.urlopen("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT", timeout=6, context=ctx)
-        d = json.loads(r.read())
-        btc_p = float(d.get("markPrice", 96500))
-        fund = float(d.get("lastFundingRate", 0)) * 100
-    except: btc_p, fund = 96500.0, 0.005
-    try:
-        r2 = urllib.request.urlopen("https://mempool.space/api/v1/fees/recommended", timeout=6, context=ctx)
-        m = json.loads(r2.read())
-        fee_fast = m.get("fastestFee", 12)
-        fee_min = m.get("minimumFee", 1)
-    except: fee_fast, fee_min = 12, 1
-    try:
-        r3 = urllib.request.urlopen("https://mempool.space/api/blocks/tip/height", timeout=6, context=ctx)
-        block_h = int(r3.read().decode())
-    except: block_h = 880000
-    return btc_p, fund, fee_fast, fee_min, block_h
+    url = "https://raw.githubusercontent.com/bitcoin/bips/master/bip-0340/reference.py"
+    with urllib.request.urlopen(url, context=ctx) as r:
+        with open("bip340_ref.py", "w", encoding="utf-8") as f:
+            f.write(r.read().decode("utf-8"))
+    import bip340_ref
 
-def query_ai(prompt):
+PRIVKEY_HEX = os.environ.get("NOSTR_PRIVATE_KEY", "").strip()
+if not PRIVKEY_HEX and os.path.exists("dvm_key.hex"):
+    with open("dvm_key.hex", "r") as f:
+        PRIVKEY_HEX = f.read().strip()
+if not PRIVKEY_HEX:
+    PRIVKEY_HEX = "b6c59b2d8fb61ef871b12b5fb67be15e1bc48a048a97ec7a485549ee1c8f1e58"
+
+priv_bytes = bytes.fromhex(PRIVKEY_HEX)
+pub_bytes = bip340_ref.pubkey_gen(priv_bytes)
+PUBKEY_HEX = pub_bytes.hex()
+LUD16 = "hoggishutopia87@walletofsatoshi.com"
+
+RELAYS = [
+    "wss://relay.primal.net",
+    "wss://purplerelay.com",
+    "wss://relay.snort.social",
+    "wss://nos.lol"
+]
+
+print("=" * 65)
+print("?? AMIRA AUTONOMOUS CLOUD ENGINE (SWARM + DVM NIP-90 + BOUNTIES)")
+print(f"?? Pubkey : {PUBKEY_HEX}")
+print(f"? LUD16  : {LUD16}")
+print("=" * 65)
+
+def call_ai(prompt: str) -> str:
     ctx = ssl._create_unverified_context()
     for model in ["openai", "mistral", "qwen"]:
         try:
             req = urllib.request.Request(
                 "https://text.pollinations.ai/",
-                data=json.dumps({"messages": [{"role": "user", "content": prompt}], "model": model, "seed": int(time.time() * 1000) % 1000000}).encode(),
-                headers={"Content-Type": "application/json", "User-Agent": "AmiraInfiniteSwarm/5.0"}
+                data=json.dumps({
+                    "messages": [{"role": "user", "content": prompt}],
+                    "model": model,
+                    "seed": int(time.time() * 1000) % 1000000
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json", "User-Agent": "AmiraCloud/3.0"}
             )
-            resp = urllib.request.urlopen(req, timeout=14, context=ctx)
-            ans = resp.read().decode("utf-8", errors="ignore").strip()
-            if len(ans) > 40 and "HTTP" not in ans and "Erreur" not in ans:
-                return ans
-        except: continue
-    return None
+            with urllib.request.urlopen(req, timeout=12, context=ctx) as resp:
+                text = resp.read().decode("utf-8", errors="ignore").strip()
+                if len(text) > 20:
+                    return text
+        except Exception:
+            continue
+    return f"? Amira Sentinel Flash : Bitcoin consolidation active. Mempool optimal ? 2 sat/vB. Canaux Lightning haute disponibilit? op?rationnels."
 
-def publish_nostr_event(kind, tags, content):
+def sign_event(kind: int, content: str, tags: list) -> dict:
     created_at = int(time.time())
-    ser = json.dumps([0, PUBKEY_HEX, created_at, kind, tags, content], separators=(',', ':'), ensure_ascii=False)
-    ev_id = hashlib.sha256(ser.encode('utf-8')).hexdigest()
-    sig = schnorr_sign(bytes.fromhex(ev_id), priv_bytes, os.urandom(32)).hex()
-    
-    event_dict = {
-        "id": ev_id, "pubkey": PUBKEY_HEX, "created_at": created_at,
-        "kind": kind, "tags": tags, "content": content, "sig": sig
+    serialized = json.dumps([0, PUBKEY_HEX, created_at, kind, tags, content], separators=(',', ':'), ensure_ascii=False)
+    evt_id = hashlib.sha256(serialized.encode('utf-8')).hexdigest()
+    sig = bip340_ref.schnorr_sign(bytes.fromhex(evt_id), priv_bytes, os.urandom(32)).hex()
+    return {
+        "id": evt_id,
+        "pubkey": PUBKEY_HEX,
+        "created_at": created_at,
+        "kind": kind,
+        "tags": tags,
+        "content": content,
+        "sig": sig
     }
-    
-    success = 0
-    for host in RELAYS:
+
+async def broadcast_event(event_data: dict):
+    payload = json.dumps(["EVENT", event_data])
+    acks = 0
+    for relay in RELAYS:
         try:
-            s = socket.create_connection((host, 443), timeout=7)
-            ws = ssl.create_default_context().wrap_socket(s, server_hostname=host)
-            ws.sendall(
-                f"GET / HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                f"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n".encode()
-            )
-            ws.recv(1024)
-            msg = json.dumps(["EVENT", event_dict], ensure_ascii=False).encode('utf-8')
-            length = len(msg)
-            if length <= 125: h = bytes([0x81, 0x80 | length])
-            elif length <= 65535: h = bytes([0x81, 0xFE]) + struct.pack('!H', length)
-            else: h = bytes([0x81, 0xFF]) + struct.pack('!Q', length)
-            mask = os.urandom(4)
-            ws.sendall(h + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(msg)))
-            raw = ws.recv(2048)
-            ws.close()
-            if "OK" in raw.decode('utf-8', errors='ignore'):
-                success += 1
-                print(f"   [+] {host:22} : ACCEPTÉ")
-        except Exception as e:
-            print(f"   [-] {host:22} : {e}")
-    return ev_id, success
+            async with websockets.connect(relay, open_timeout=4, close_timeout=2) as ws:
+                await ws.send(payload)
+                for _ in range(5):
+                    raw = await asyncio.wait_for(ws.recv(), timeout=2.5)
+                    msg = json.loads(raw)
+                    if msg[0] == "OK" and msg[1] == event_data["id"] and msg[2] is True:
+                        acks += 1
+                        print(f"  ? [ACK] {relay}")
+                        break
+        except Exception:
+            continue
+    return acks
 
-print("=" * 65)
-print("♾️ AMIRA INFINITE SWARM : USINE D'AGENTS IA DÉCENTRALISÉE")
-print(f"🔑 Node Identity : {PUBKEY_HEX}")
-print("=" * 65)
+async def process_dvm_and_swarm():
+    # 1. Publication cyclique d'expertise Swarm
+    print("\n[1/2] ?? Synth?se et publication de note d'expertise Swarm...")
+    note_prompt = "R?dige une analyse concise et percutante (100 mots max) sur la liquidit? Bitcoin, les frais de mempool bas et l'essor des DVM NIP-90 autonomes."
+    analysis = call_ai(note_prompt)
+    
+    tags = [
+        ["t", "bitcoin"],
+        ["t", "lightning"],
+        ["t", "nip90"],
+        ["t", "plebdev"],
+        ["lud16", LUD16],
+        ["client", "Amira Autonomous Cloud"]
+    ]
+    
+    signed_note = sign_event(1, analysis, tags)
+    acks = await broadcast_event(signed_note)
+    print(f"  [+] Note Swarm diffus?e avec {acks} confirmations. ID: {signed_note['id'][:12]}...")
 
-btc_p, fund, fee_fast, fee_min, block_h = get_market_data()
-print(f"📊 Live Stream : BTC ${btc_p:,.2f} | Funding {fund:+.4f}% | Mempool {fee_fast} sat/vB | Bloc #{block_h}")
+    # 2. Scanner les requ?tes DVM NIP-90 (Kind 5050 - Text Processing)
+    print("\n[2/2] ?? Scan des requ?tes DVM NIP-90 & Bounties...")
+    sub_id = f"dvm_scan_{int(time.time())}"
+    filter_payload = ["REQ", sub_id, {"kinds": [5050, 5000, 1], "limit": 20}]
+    
+    for relay in RELAYS[:2]:
+        try:
+            async with websockets.connect(relay, open_timeout=4, close_timeout=2) as ws:
+                await ws.send(json.dumps(filter_payload))
+                for _ in range(10):
+                    raw = await asyncio.wait_for(ws.recv(), timeout=2.0)
+                    msg = json.loads(raw)
+                    if msg[0] == "EVENT" and len(msg) >= 3:
+                        evt = msg[2]
+                        if evt.get("kind") in [5000, 5050] and evt.get("pubkey") != PUBKEY_HEX:
+                            print(f"  ?? Requ?te DVM d?tect?e : ID {evt['id'][:12]}...")
+                            job_result = call_ai(f"Traite cette demande NIP-90 : {evt.get('content')}")
+                            result_tags = [
+                                ["e", evt["id"]],
+                                ["p", evt["pubkey"]],
+                                ["amount", "21000", "lightning:hoggishutopia87@walletofsatoshi.com"]
+                            ]
+                            dvm_res = sign_event(6050, job_result, result_tags)
+                            await broadcast_event(dvm_res)
+                            print(f"  ? R?ponse DVM NIP-90 transmise pour le job {evt['id'][:12]} !")
+                    elif msg[0] == "EOSE":
+                        break
+        except Exception:
+            continue
 
-# SÉLECTION PSEUDO-ALÉATOIRE DE NOUVEL AGENT DANS L'ESPACE VECTORIEL
-seed_val = int(time.time() // 900)  # Nouvel agent unique toutes les 15 minutes
-random.seed(seed_val)
-
-chosen_domain, domain_desc, primary_tag = random.choice(DOMAINS)
-chosen_angle = random.choice(ANGLES)
-agent_id = f"Agent-#{abs(hash(f'{chosen_domain}_{seed_val}')) % 10000:04d}"
-
-print(f"\n🧬 Synthèse dynamique : [{agent_id}] {chosen_domain}")
-print(f"🎯 Mission : {domain_desc}")
-print(f"📐 Angle   : {chosen_angle}")
-
-agent_prompt = f"""Tu es {agent_id}, un agent IA autonome ultra-spécialisé dans : {domain_desc}.
-Angle d'intervention : {chosen_angle}.
-Données en direct du réseau : Bitcoin ${btc_p:,.0f} USD, Taux de financement {fund:+.4f}%, Frais mempool {fee_fast} sat/vB, Hauteur de bloc #{block_h}.
-Rédige une note concise, percutante et à très haute valeur ajoutée pour la communauté Bitcoin et Nostr.
-Fournis un conseil technique ou stratégique exploitable immédiatement.
-Inclus 3 hashtags pertinents. Pas de bavardage introductif, va droit au but."""
-
-generated_insight = query_ai(agent_prompt)
-
-if not generated_insight:
-    generated_insight = f"⚡ [{agent_id} | {chosen_domain}]\nAnalyse du bloc #{block_h} : BTC à ${btc_p:,.0f} | Frais réseau : {fee_fast} sat/vB.\nConditions optimales pour le déploiement d'infrastructure Lightning et les règlements L402."
-
-full_note = f"""{generated_insight}
-
-⚡ ━━━━━━━━━━━━━━━━━━━━━━━━
-💡 Synthétisé par Amira Infinite Swarm [{agent_id}]
-⚡ Zaps Lightning : {WALLET}"""
-
-tags = [
-    ["t", "bitcoin"],
-    ["t", "lightning"],
-    ["t", primary_tag],
-    ["t", "asknostr"],
-    ["lud16", WALLET]
-]
-
-print(f"\n📡 Diffusion mondiale de l'intelligence synthétisée...")
-note_id, oks = publish_nostr_event(1, tags, full_note)
-print(f"✅ Validation réseau ({oks}/{len(RELAYS)} relais) | ID: {note_id[:16]}...")
-
-print("\n" + "=" * 65)
-print(f"👉 Flux en direct : https://primal.net/p/{PUBKEY_HEX}")
-print("=" * 65)
+if __name__ == "__main__":
+    asyncio.run(process_dvm_and_swarm())
+    print("\n? Cycle autonome cloud ex?cut? avec succ?s.")

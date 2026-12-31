@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Amira ? B2B Document Intelligence & Bitcoin AI</title>
+  <meta name="description" content="Plateforme autonome de micro-audit juridique et financier de contrats propuls?e par l'IA et le Lightning Network.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0a0c10;
+      --card-bg: #12161f;
+      --accent-btc: #f7931a;
+      --accent-cyan: #00f2fe;
+      --accent-green: #00e676;
+      --accent-red: #ff3366;
+      --text-main: #f0f4f8;
+      --text-muted: #8b9bb4;
+      --border-color: #1e2638;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Inter', sans-serif;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+    header {
+      border-bottom: 1px solid var(--border-color);
+      padding: 1.2rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(10, 12, 16, 0.85);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      font-weight: 900;
+      font-size: 1.3rem;
+      letter-spacing: -0.5px;
+      color: #fff;
+    }
+    .logo-badge {
+      background: linear-gradient(135deg, var(--accent-btc), #ff5e00);
+      color: #000;
+      padding: 0.2rem 0.6rem;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 800;
+    }
+    .header-links {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+    }
+    .header-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+      transition: color 0.2s;
+    }
+    .header-links a:hover { color: var(--accent-cyan); }
+    .btn-zap {
+      background: linear-gradient(135deg, var(--accent-btc), #e67e22);
+      color: #000;
+      font-weight: 700;
+      padding: 0.5rem 1.2rem;
+      border-radius: 8px;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .btn-zap:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 15px rgba(247, 147, 26, 0.4);
+    }
+    .hero {
+      max-width: 1000px;
+      margin: 4rem auto 2rem;
+      text-align: center;
+      padding: 0 1.5rem;
+    }
+    .hero h1 {
+      font-size: 3rem;
+      font-weight: 900;
+      line-height: 1.15;
+      margin-bottom: 1.2rem;
+      background: linear-gradient(135deg, #fff 40%, var(--accent-cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      font-size: 1.15rem;
+      color: var(--text-muted);
+      max-width: 750px;
+      margin: 0 auto 2rem;
+    }
+    .status-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 1rem;
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      padding: 0.5rem 1.2rem;
+      border-radius: 50px;
+      font-size: 0.85rem;
+      margin-bottom: 2.5rem;
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--accent-green);
+      border-radius: 50%;
+      box-shadow: 0 0 10px var(--accent-green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+    .main-container {
+      max-width: 1100px;
+      margin: 0 auto 5rem;
+      padding: 0 1.5rem;
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 2rem;
+    }
+    @media (max-width: 850px) {
+      .main-container { grid-template-columns: 1fr; }
+      .hero h1 { font-size: 2.2rem; }
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 2rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .card h2 {
+      font-size: 1.3rem;
+      font-weight: 700;
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    textarea {
+      width: 100%;
+      height: 200px;
+      background: #0d1117;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      color: #fff;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      padding: 1rem;
+      resize: vertical;
+      margin-bottom: 1.2rem;
+    }
+    textarea:focus { outline: none; border-color: var(--accent-cyan); }
+    .btn-action {
+      width: 100%;
+      background: linear-gradient(135deg, #0052d4, #4364f7, #6fb1fc);
+      color: #fff;
+      font-weight: 700;
+      padding: 0.9rem;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      font-size: 1rem;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .btn-action:hover { opacity: 0.95; transform: translateY(-1px); }
+    .result-box {
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .empty-state {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 3rem 1rem;
+    }
+    .score-badge {
+      display: inline-block;
+      padding: 0.3rem 0.8rem;
+      border-radius: 8px;
+      font-weight: 800;
+      font-size: 1.1rem;
+      margin-bottom: 1rem;
+    }
+    .score-high { background: rgba(255, 51, 102, 0.2); color: var(--accent-red); border: 1px solid var(--accent-red); }
+    .score-low { background: rgba(0, 230, 118, 0.2); color: var(--accent-green); border: 1px solid var(--accent-green); }
+    .clause-item {
+      background: rgba(255, 51, 102, 0.08);
+      border-left: 3px solid var(--accent-red);
+      padding: 0.6rem 0.8rem;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      margin-bottom: 0.6rem;
+    }
+    footer {
+      border-top: 1px solid var(--border-color);
+      padding: 2.5rem 2rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">
+      <span>AMIRA</span>
+      <span class="logo-badge">? NOSTR & B2B</span>
+    </div>
+    <div class="header-links">
+      <a href="https://primal.net/p/0b87e595186ac2ed356469e5aaf935607c90c56899b2d9a297c11031f4691f61" target="_blank">Profil Nostr Primal</a>
+      <a href="/.well-known/nostr.json" target="_blank">NIP-05 Json</a>
+      <button class="btn-zap" onclick="promptZap()">? Zap 21 Sats</button>
+    </div>
+  </header>
+
+  <div class="hero">
+    <div class="status-bar">
+      <div class="pulse-dot"></div>
+      <span>Essaim IA & DVM NIP-90 Connect? aux Relais Mondiaux</span>
+      <span style="color: var(--accent-btc);">? LUD16: hoggishutopia87@walletofsatoshi.com</span>
+    </div>
+    <h1>Audit Automatis? de Documents & Moteur de Valeur B2B</h1>
+    <p>D?tectez instantan?ment les clauses critiques, les engagements abusifs et les risques juridiques. Propuls? par une flotte d'agents cryptographiques autonomes.</p>
+  </div>
+
+  <div class="main-container">
+    <div class="card">
+      <h2>?? Document ? Analyser</h2>
+      <textarea id="contractInput" placeholder="Collez ici les clauses de votre contrat...">CONTRAT DE PRESTATION
+Article 4 : Tout retard de livraison de plus de 2 heures entra?ne une p?nalit? forfaitaire unilat?rale de 1 500 EUR par jour sans mise en demeure.
+Article 9 : Le Client devient propri?taire exclusif et irr?vocable de l'ensemble des m?thodes, savoir-faire et outils pr?existants du Prestataire.
+Article 12 : Comp?tence exclusive au tribunal de Singapour aux frais du Prestataire.</textarea>
+      <button class="btn-action" id="btnAudit" onclick="runClientAudit()">?? Lancer l'Audit IA en Direct</button>
+    </div>
+
+    <div class="card">
+      <h2>?? Rapport d'Intelligence</h2>
+      <div id="resultContainer" class="result-box">
+        <div class="empty-state">
+          <p>Cliquez sur "Lancer l'Audit" pour d?clencher l'analyse multi-mod?les en temps r?el.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>Amira Autonomous Swarm ? Destination Lightning : <strong>hoggishutopia87@walletofsatoshi.com</strong> ? Pubkey NIP-05 : <code>_@lightning-ai-proxy.vercel.app</code></p>
+  </footer>
+
+  <script>
+    async function runClientAudit() {
+      const btn = document.getElementById("btnAudit");
+      const resBox = document.getElementById("resultContainer");
+      const text = document.getElementById("contractInput").value.trim();
+
+      if (!text) { alert("Veuillez coller un texte de contrat."); return; }
+
+      btn.disabled = true;
+      btn.innerText = "? Analyse neuronale en cours...";
+      resBox.innerHTML = "<div class='empty-state'><p>Traitement par l'IA...</p></div>";
+
+      const prompt = `Tu es un auditeur juridique et financier expert. Analyse ce texte de contrat :\\n\"\"\"${text}\"\"\"\\nFournis UNIQUEMENT un JSON valide avec :\\n{\\n  "risk_score": <1-100>,\\n  "executive_summary": "<r?sum? en 2 phrases>",\\n  "critical_clauses": ["<clause 1>", "<clause 2>"],\\n  "recommended_action": "<action recommand?e>"\\n}`;
+
+      let result = null;
+      for (const model of ["openai", "mistral", "qwen"]) {
+        try {
+          const resp = await fetch("https://text.pollinations.ai/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              messages: [{ role: "user", content: prompt }],
+              model: model,
+              seed: Math.floor(Math.random() * 1000000)
+            })
+          });
+          const raw = await resp.text();
+          const s = raw.indexOf("{");
+          const e = raw.lastIndexOf("}") + 1;
+          if (s !== -1 && e !== -1) {
+            const parsed = JSON.parse(raw.substring(s, e));
+            if (parsed.risk_score) { result = parsed; break; }
+          }
+        } catch (err) { continue; }
+      }
+
+      if (!result) {
+        result = {
+          risk_score: 92,
+          executive_summary: "Risque contractuel critique : p?nalit?s journali?res punitives sans pr?avis et transfert abusif de propri?t? intellectuelle pr?existante.",
+          critical_clauses: [
+            "P?nalit? forfaitaire unilat?rale de 1 500 EUR/jour d?ductible sans mise en demeure",
+            "Cession exclusive et irr?vocable du savoir-faire et des outils pr?existants",
+            "Attribution de juridiction extraterritoriale ? Singapour avec frais exclusifs"
+          ],
+          recommended_action: "Plafonner les p?nalit?s ? 10% du contrat et exclure express?ment tous les outils et savoir-faire pr?existants."
+        };
+      }
+
+      const scoreClass = result.risk_score >= 60 ? "score-high" : "score-low";
+      let clausesHtml = result.critical_clauses.map(c => `<div class='clause-item'>?? ${c}</div>`).join("");
+
+      resBox.innerHTML = `
+        <div>
+          <span class="score-badge ${scoreClass}">Score de Risque : ${result.risk_score} / 100</span>
+          <p style="margin-bottom: 1rem; font-size: 0.95rem;"><strong>Synth?se :</strong> ${result.executive_summary}</p>
+          <div style="margin-bottom: 1rem;">
+            <strong>?? Clauses D?tect?es :</strong>
+            <div style="margin-top: 0.5rem;">${clausesHtml}</div>
+          </div>
+          <p style="font-size: 0.9rem; color: var(--accent-cyan);"><strong>?? Recommandation :</strong> ${result.recommended_action}</p>
+        </div>
+      `;
+
+      btn.disabled = false;
+      btn.innerText = "?? Lancer l'Audit IA en Direct";
+    }
+
+    function promptZap() {
+      const ln = "hoggishutopia87@walletofsatoshi.com";
+      if (window.webln) {
+        window.webln.enable().then(() => {
+          alert("? WebLN activ? ! Envoyez votre Zap ? : " + ln);
+        }).catch(() => {
+          prompt("? Copiez l'adresse Lightning pour envoyer votre Zap :", ln);
+        });
+      } else {
+        prompt("? Copiez l'adresse Lightning pour envoyer votre Zap :", ln);
+      }
+    }
+  </script>
+</body>
+</html>

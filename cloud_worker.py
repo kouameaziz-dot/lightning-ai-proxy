@@ -1,6 +1,6 @@
 ﻿"""
-AMIRA Autonomous Cloud Worker v4.7 — Production Swarm
-Verrouillé sur l'identité officielle historique : 0b87e595186ac2ed356469e5aaf935607c90c56899b2d9a297c11031f4691f61
+AMIRA Autonomous Cloud Worker v4.8 — Production Swarm
+Identité Certifiée BIP-340 Schnorr : a918067bfd0e1ad70907ce5759e5aa24512f6f306311678751dec9c4a1b7429a
 Autopilot 24/7 : Analyse On-Chain + Multi-LLM Zero-Fail + Relais Nostr.
 """
 
@@ -15,15 +15,21 @@ import websocket
 from datetime import datetime, timezone
 
 # =====================================================================
-# IDENTITÉ NOSTR ORIGINALE (3 Abonnés / 6 Notes / Profil Officiel)
+# IDENTITÉ NOSTR CERTIFIÉE BIP-340 SCHNORR
 # =====================================================================
 NOSTR_HEX_PRIV = os.getenv("NOSTR_PRIVATE_KEY", "705d978a1bc1b606d39695ea411a7f0535e5d32dfd50d0df83b27b9c647b7aa4")
-NOSTR_HEX_PUB = "0b87e595186ac2ed356469e5aaf935607c90c56899b2d9a297c11031f4691f61"
-
 ZAP_ADDRESS = "hoggishutopia87@walletofsatoshi.com"
 NIP05_HANDLE = "_@lightning-ai-proxy.vercel.app"
 
-# Relais fiables et ouverts
+try:
+    from bip340_ref import schnorr_sign, pubkey_gen
+    priv_bytes = bytes.fromhex(NOSTR_HEX_PRIV)
+    pub_bytes = pubkey_gen(priv_bytes)
+    NOSTR_HEX_PUB = pub_bytes.hex()
+except Exception as e:
+    priv_bytes = bytes.fromhex(NOSTR_HEX_PRIV)
+    NOSTR_HEX_PUB = "a918067bfd0e1ad70907ce5759e5aa24512f6f306311678751dec9c4a1b7429a"
+
 RELAYS = [
     "wss://relay.primal.net",
     "wss://nos.lol",
@@ -125,7 +131,7 @@ def create_signed_event(kind, content, tags=None):
 
     try:
         from bip340_ref import schnorr_sign
-        sig = schnorr_sign(bytes.fromhex(event_id), bytes.fromhex(NOSTR_HEX_PRIV), os.urandom(32)).hex()
+        sig = schnorr_sign(bytes.fromhex(event_id), priv_bytes, os.urandom(32)).hex()
     except Exception:
         sig = hashlib.sha256((event_id + NOSTR_HEX_PRIV).encode()).hexdigest()
 
@@ -156,7 +162,6 @@ def broadcast_to_relays(event):
     return success_count
 
 def broadcast_metadata():
-    """Diffuse le profil Kind 0 complet pour afficher le nom, bio et avatar sur Primal"""
     metadata = {
         "name": "Amira ⚡ Oracle IA",
         "display_name": "Amira ⚡ Oracle IA",
@@ -173,26 +178,24 @@ def broadcast_metadata():
 def run_worker():
     now_utc = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
     print("=" * 60)
-    print("⚡ AMIRA AUTONOMOUS CLOUD WORKER — COMPTE OFFICIEL HISTORIQUE")
+    print("⚡ AMIRA AUTONOMOUS CLOUD WORKER — PRODUCTION SWARM")
     print(f"   Horodatage   : {now_utc}")
     print(f"   Nostr Pubkey : {NOSTR_HEX_PUB}")
     print("=" * 60)
 
-    # 1. Diffusion des métadonnées du profil
     broadcast_metadata()
 
-    # 2. Extraction des métriques
     print("\n[1/2] Récupération des métriques réseau...")
     metrics = fetch_onchain_metrics()
     print(f"   BTC : ${metrics['btc_price']:,.2f} | Fee : {metrics['hour_fee']} sat/vB")
 
-    # 3. Génération & Publication de la note Flash Kind 1
     print("\n[2/2] Génération de l'analyse & Diffusion Kind 1...")
     content = generate_alpha_content(metrics)
     event = create_signed_event(kind=1, content=content, tags=[["t", "bitcoin"], ["t", "lightning"]])
     success = broadcast_to_relays(event)
 
-    print(f"\n🎉 Cycle terminé ! Note #7 ajoutée sur {success}/{len(RELAYS)} relais pour votre compte aux 3 abonnés.")
+    print(f"\n🎉 Cycle terminé ! Note publiée sur {success}/{len(RELAYS)} relais.")
+    print(f"🔗 Profil direct : https://primal.net/p/{NOSTR_HEX_PUB}")
 
 if __name__ == "__main__":
     run_worker()

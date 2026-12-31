@@ -1,493 +1,287 @@
-<!DOCTYPE html>
-<html lang="fr">
+﻿<!DOCTYPE html>
+<html lang="fr" class="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Amira ? AI Arena - Terminal de Conversation & Ing?nierie</title>
-  <meta name="description" content="Interface de conversation IA d'?lite : Blockchain, Smart Contracts, DeFi, Trading Quantitatif et Business B2B.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-  <!-- Markdown & Code Highlighting -->
+  <title>AMIRA Neural Arena — Moteur d'Exécution Web3 & Engineering</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 500: '#f59e0b', 600: '#d97706', 700: '#b45309' },
+            cyber: { bg: '#080c14', card: '#0f172a', border: '#1e293b' }
+          }
+        }
+      }
+    }
+  </script>
   <style>
-    :root {
-      --bg-dark: #0b0f19;
-      --sidebar-bg: #070a12;
-      --card-bg: #121826;
-      --card-hover: #182235;
-      --border: #1e293b;
-      --primary: #3b82f6;
-      --accent-btc: #f7931a;
-      --accent-cyan: #06b6d4;
-      --accent-green: #10b981;
-      --text: #f1f5f9;
-      --text-muted: #94a3b8;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: var(--bg-dark);
-      color: var(--text);
-      font-family: 'Inter', sans-serif;
-      height: 100vh;
-      display: flex;
-      overflow: hidden;
-    }
-    /* SIDEBAR */
-    .sidebar {
-      width: 280px;
-      background: var(--sidebar-bg);
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      padding: 1.2rem;
-      flex-shrink: 0;
-      transition: all 0.3s;
-    }
-    @media (max-width: 768px) {
-      .sidebar { display: none; }
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-      font-weight: 800;
-      font-size: 1.2rem;
-      margin-bottom: 1.5rem;
-      padding-bottom: 1rem;
-      border-bottom: 1px solid var(--border);
-    }
-    .badge-arena {
-      background: linear-gradient(135deg, var(--accent-btc), #ea580c);
-      color: #000;
-      font-size: 0.7rem;
-      font-weight: 800;
-      padding: 0.15rem 0.5rem;
-      border-radius: 4px;
-      font-family: 'JetBrains Mono', monospace;
-    }
-    .section-title {
-      font-size: 0.75rem;
-      font-weight: 700;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 0.6rem;
-    }
-    .persona-btn {
-      display: flex;
-      align-items: center;
-      gap: 0.6rem;
-      width: 100%;
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--text-muted);
-      padding: 0.6rem 0.8rem;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: left;
-      margin-bottom: 0.4rem;
-      transition: all 0.2s;
-    }
-    .persona-btn:hover {
-      background: var(--card-hover);
-      color: var(--text);
-    }
-    .persona-btn.active {
-      background: var(--card-bg);
-      border-color: var(--primary);
-      color: #fff;
-    }
-    .model-select {
-      width: 100%;
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 0.6rem;
-      border-radius: 8px;
-      font-size: 0.85rem;
-      margin-bottom: 1.5rem;
-      font-family: 'JetBrains Mono', monospace;
-    }
-    .sidebar-footer {
-      margin-top: auto;
-      padding-top: 1rem;
-      border-top: 1px solid var(--border);
-      font-size: 0.75rem;
-      color: var(--text-muted);
-    }
-    /* CHAT CONTAINER */
-    .chat-container {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-      position: relative;
-    }
-    .chat-header {
-      padding: 1rem 1.5rem;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background: rgba(11, 15, 25, 0.8);
-      backdrop-filter: blur(10px);
-    }
-    .current-mode-badge {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.8rem;
-      color: var(--accent-cyan);
-      background: rgba(6, 182, 212, 0.1);
-      border: 1px solid rgba(6, 182, 212, 0.3);
-      padding: 0.2rem 0.6rem;
-      border-radius: 50px;
-    }
-    .messages-area {
-      flex: 1;
-      overflow-y: auto;
-      padding: 1.5rem;
-      display: flex;
-      flex-direction: column;
-      gap: 1.2rem;
-    }
-    .message {
-      display: flex;
-      gap: 1rem;
-      max-width: 900px;
-      margin: 0 auto;
-      width: 100%;
-    }
-    .avatar {
-      width: 36px;
-      height: 36px;
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 800;
-      font-size: 0.9rem;
-      flex-shrink: 0;
-    }
-    .avatar.user { background: #3b82f6; color: #fff; }
-    .avatar.ai { background: linear-gradient(135deg, var(--accent-btc), #ea580c); color: #000; }
-    .bubble {
-      flex: 1;
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1rem 1.2rem;
-      font-size: 0.95rem;
-      line-height: 1.6;
-      word-break: break-word;
-    }
-    .bubble.user { background: #1e293b; border-color: #334155; }
-    .bubble pre {
-      background: #050811;
-      padding: 0.8rem;
-      border-radius: 8px;
-      overflow-x: auto;
-      margin: 0.8rem 0;
-      border: 1px solid var(--border);
-    }
-    .bubble code {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.85rem;
-    }
-    /* SUGGESTIONS */
-    .suggestions-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 0.8rem;
-      max-width: 900px;
-      margin: 2rem auto;
-      width: 100%;
-    }
-    .suggestion-card {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.8rem 1rem;
-      cursor: pointer;
-      font-size: 0.85rem;
-      transition: all 0.2s;
-    }
-    .suggestion-card:hover {
-      background: var(--card-hover);
-      border-color: var(--primary);
-      transform: translateY(-2px);
-    }
-    .suggestion-card h4 { font-size: 0.85rem; color: #fff; margin-bottom: 0.3rem; }
-    .suggestion-card p { font-size: 0.75rem; color: var(--text-muted); }
-    /* INPUT BAR */
-    .input-bar-container {
-      padding: 1rem 1.5rem;
-      border-top: 1px solid var(--border);
-      background: var(--sidebar-bg);
-    }
-    .input-wrapper {
-      max-width: 900px;
-      margin: 0 auto;
-      display: flex;
-      gap: 0.8rem;
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 0.5rem 0.8rem;
-    }
-    .input-wrapper:focus-within { border-color: var(--primary); }
-    textarea {
-      flex: 1;
-      background: transparent;
-      border: none;
-      color: #fff;
-      font-family: inherit;
-      font-size: 0.95rem;
-      resize: none;
-      max-height: 150px;
-      padding: 0.4rem;
-    }
-    textarea:focus { outline: none; }
-    .btn-send {
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 0.6rem 1.2rem;
-      font-weight: 700;
-      cursor: pointer;
-      align-self: flex-end;
-      transition: opacity 0.2s;
-    }
-    .btn-send:hover { opacity: 0.9; }
-    .btn-send:disabled { background: var(--border); cursor: not-allowed; }
+    body { background-color: #080c14; color: #f8fafc; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    .prose pre { background: #0b1120 !important; border: 1px solid #1e293b; border-radius: 0.5rem; padding: 1rem; }
+    .prose code { color: #f59e0b; font-size: 0.875rem; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #080c14; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
   </style>
 </head>
-<body>
+<body class="min-h-screen flex flex-col justify-between">
 
-  <!-- SIDEBAR -->
-  <aside class="sidebar">
-    <div class="brand">
-      <span>AMIRA</span>
-      <span class="badge-arena">AI ARENA</span>
-    </div>
-
-    <div class="section-title">S?lection du Mod?le</div>
-    <select id="modelSelector" class="model-select">
-      <option value="deepseek">DeepSeek R1 / V3 (Raisonnement)</option>
-      <option value="openai">OpenAI GPT-4o (Architecture)</option>
-      <option value="qwen">Qwen 2.5 Coder 32B (Code)</option>
-      <option value="mistral">Mistral Large (Entreprise)</option>
-    </select>
-
-    <div class="section-title">Mode d'Expertise</div>
-    <button class="persona-btn active" onclick="setPersona('blockchain', this)">
-      <span>?</span> Blockchain & Solidity
-    </button>
-    <button class="persona-btn" onclick="setPersona('defi', this)">
-      <span>???</span> DeFi & MEV Security
-    </button>
-    <button class="persona-btn" onclick="setPersona('quant', this)">
-      <span>??</span> Quant & Tokenomics
-    </button>
-    <button class="persona-btn" onclick="setPersona('business', this)">
-      <span>??</span> B2B SaaS & Business
-    </button>
-    <button class="persona-btn" onclick="setPersona('general', this)">
-      <span>??</span> Ing?nieur Universel
-    </button>
-
-    <div class="sidebar-footer">
-      <p>? Nostr NIP-05 V?rifi?</p>
-      <p style="color:var(--accent-btc); margin-top:0.2rem;">LUD16: hoggishutopia87@walletofsatoshi.com</p>
-    </div>
-  </aside>
-
-  <!-- CHAT AREA -->
-  <main class="chat-container">
-    <div class="chat-header">
-      <div style="font-weight:700; font-size:1.1rem;" id="headerTitle">Amira Blockchain Architect</div>
-      <div class="current-mode-badge" id="currentModeLabel">MODE: BLOCKCHAIN & SOLIDITY</div>
-    </div>
-
-    <div class="messages-area" id="messagesArea">
-      <!-- Welcome message -->
-      <div class="message">
-        <div class="avatar ai">?</div>
-        <div class="bubble">
-          <h3>Bienvenue sur votre Arena d'Ing?nierie & d'Intelligence Strat?gique.</h3>
-          <p style="margin-top:0.4rem; color:var(--text-muted)">
-            Posez-moi n'importe quelle question sur le d?veloppement de smart contracts, l'audit de s?curit?, les strat?gies DeFi, le trading quantitatif ou les id?es de business B2B.
-          </p>
+  <!-- HEADER -->
+  <header class="border-b border-cyber-border bg-cyber-card/80 backdrop-blur sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-700 flex items-center justify-center shadow-lg shadow-amber-500/20 font-bold text-black text-xl">
+          ⚡
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <h1 class="font-bold text-lg tracking-tight text-white">AMIRA Execution Core</h1>
+            <span class="bg-amber-500/10 text-amber-400 text-xs px-2 py-0.5 rounded-full border border-amber-500/30">Mode Directive v4.3</span>
+          </div>
+          <p class="text-xs text-slate-400">Exécution autonome d'ordres techniques, smart contracts et modélisations</p>
         </div>
       </div>
 
-      <!-- Quick suggestions -->
-      <div class="suggestions-grid" id="suggestionsBox">
-        <div class="suggestion-card" onclick="useSuggestion('?cris un smart contract Solidity ERC-4626 avec protection contre les attaques d\'inflation et tests Foundry.')">
-          <h4>? Smart Contract ERC-4626</h4>
-          <p>Vault de rendement s?curis? avec tests Foundry</p>
-        </div>
-        <div class="suggestion-card" onclick="useSuggestion('Explique une strat?gie d\'arbitrage delta-neutre sur les taux de financement des contrats perp?tuels BTC avec calcul du rendement annuel.')">
-          <h4>?? Strat?gie Delta-Neutre</h4>
-          <p>Arbitrage de taux de funding BTC</p>
-        </div>
-        <div class="suggestion-card" onclick="useSuggestion('Donne-moi 3 id?es concr?tes de micro-SaaS B2B dans le Web3 ? 0 ? de co?t fixe avec leur architecture technique.')">
-          <h4>?? Micro-SaaS B2B ? 0 ?</h4>
-          <p>Mod?les de business et architecture</p>
-        </div>
-        <div class="suggestion-card" onclick="useSuggestion('R?dige un contrat de flash loan Aave v3 en Solidity qui effectue un arbitrage triangulaire sur Uniswap.')">
-          <h4>??? Flash Loan Aave v3</h4>
-          <p>Arbitrage DeFi et gestion du slippage</p>
+      <div class="flex items-center space-x-3">
+        <button onclick="sendZap()" class="flex items-center space-x-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/40 px-3 py-1.5 rounded-lg text-xs font-medium transition shadow-sm">
+          <span>⚡ Zap 21 Sats</span>
+        </button>
+        <a href="https://primal.net/p/0b87e595186ac2ed356469e5aaf935607c90c56899b2d9a297c11031f4691f61" target="_blank" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium transition">
+          Nostr Identity
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN -->
+  <main class="flex-1 max-w-5xl w-full mx-auto p-4 flex flex-col gap-4">
+    
+    <!-- CONTROLS -->
+    <div class="bg-cyber-card border border-cyber-border rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div class="flex items-center space-x-2">
+        <span class="text-slate-400">Mode d'Exécution :</span>
+        <select id="personaSelect" class="bg-slate-900 border border-slate-700 text-amber-400 rounded-lg px-2.5 py-1.5 font-medium focus:outline-none focus:border-amber-500">
+          <option value="blockchain">⚡ Exécuteur Solidity & Architecture Web3</option>
+          <option value="defi">🛡️ Stratège MEV & Calculs Quant DeFi</option>
+          <option value="quant">📈 Tokenomics & Algorithmes Quantitatifs</option>
+          <option value="business">💼 Architecte Systèmes B2B & Scripts SaaS</option>
+          <option value="universal">🔮 Ingénieur Logiciel Full-Stack Direct</option>
+        </select>
+      </div>
+
+      <div class="flex items-center space-x-2">
+        <span class="text-slate-400">Moteur LLM :</span>
+        <select id="modelSelect" class="bg-slate-900 border border-slate-700 text-slate-200 rounded-lg px-2.5 py-1.5 font-medium focus:outline-none focus:border-amber-500">
+          <option value="openai">OpenAI GPT-4o Mini (Exécution Rapide & Précise)</option>
+          <option value="mistral">Mistral Large (Raisonnement Complexe & Logique)</option>
+          <option value="qwen-coder">Qwen 2.5 Coder (Code Exhaustif & Rust)</option>
+        </select>
+      </div>
+
+      <button onclick="clearChat()" class="text-slate-400 hover:text-red-400 transition ml-auto">
+        🗑️ Réinitialiser
+      </button>
+    </div>
+
+    <!-- LOG -->
+    <div id="chatBox" class="flex-1 bg-cyber-card/50 border border-cyber-border rounded-2xl p-4 overflow-y-auto space-y-4 min-h-[480px] max-h-[650px]">
+      <div class="flex gap-3">
+        <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm shrink-0 border border-amber-500/30">⚡</div>
+        <div class="space-y-1 max-w-3xl">
+          <div class="text-xs font-semibold text-amber-400">AMIRA Core (Mode Exécution Activé)</div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl rounded-tl-sm p-4 text-sm leading-relaxed text-slate-200 prose prose-invert">
+            <p>Moteur d'exécution prêt. Donnez directement vos ordres techniques :</p>
+            <ul>
+              <li>Génération intégrale de Smart Contracts (Solidity, Rust, ERC-4337).</li>
+              <li>Scripts d'arbitrage DeFi, bots MEV et connecteurs Web3.</li>
+              <li>Résolution de code, correctifs de sécurité et architectures logicielles.</li>
+            </ul>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- INPUT BAR -->
-    <div class="input-bar-container">
-      <div class="input-wrapper">
-        <textarea id="userInput" rows="1" placeholder="Posez une question technique, demandez du code ou une analyse..." onkeydown="handleKeyDown(event)"></textarea>
-        <button class="btn-send" id="btnSend" onclick="sendMessage()">Envoyer ?</button>
-      </div>
+    <!-- INPUT -->
+    <div class="bg-cyber-card border border-cyber-border rounded-2xl p-2.5 flex items-center gap-2 shadow-2xl">
+      <textarea id="promptInput" rows="1" placeholder="Donnez votre ordre technique (ex: Écris un contrat de staking ERC-20 avec verrouillage temporel complet)..." class="flex-1 bg-transparent text-slate-100 placeholder-slate-500 text-sm px-3 py-2 resize-none focus:outline-none max-h-32" onkeydown="handleKey(event)"></textarea>
+      
+      <button id="sendBtn" onclick="sendMessage()" class="bg-amber-500 hover:bg-amber-400 text-black font-semibold text-sm px-5 py-2.5 rounded-xl transition flex items-center gap-1.5 shadow-lg shadow-amber-500/20 shrink-0">
+        <span>Exécuter</span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+      </button>
     </div>
+
   </main>
 
+  <!-- FOOTER -->
+  <footer class="border-t border-cyber-border bg-cyber-card py-3 text-center text-xs text-slate-500">
+    <span>AMIRA Core v4.3 — NIP-05: <code>_@lightning-ai-proxy.vercel.app</code> | Lightning: <code>hoggishutopia87@walletofsatoshi.com</code></span>
+  </footer>
+
   <script>
-    const PERSONAS = {
-      blockchain: {
-        title: "Amira Blockchain Architect",
-        label: "MODE: BLOCKCHAIN & SOLIDITY",
-        system: "Tu es un Architecte Blockchain de niveau Principal Engineer. Tu ma?trises Solidity de pointe (Yul, ERC-4626, Diamond pattern, Uniswap v4 Hooks), Rust/Anchor sur Solana et Bitcoin/Lightning (Taproot, Schnorr, L402). R?dige du code pr?t pour la production avec tests Foundry."
-      },
-      defi: {
-        title: "Amira DeFi & MEV Security",
-        label: "MODE: DEFI & MEV SECURITY",
-        system: "Tu es un Chercheur en Cryptofinance et Ing?nieur MEV/DeFi. Tu ma?trises les AMM concentr?s, les Flash Loans (Aave/Morpho), les attaques Sandwich, les liquidations et la mod?lisation math?matique du slippage et de l'Impermanent Loss."
-      },
-      quant: {
-        title: "Amira Quantitative Investor",
-        label: "MODE: QUANT & TOKENOMICS",
-        system: "Tu es un Gestionnaire de Fonds Quantitatif Crypto. Tu ma?trises l'arbitrage delta-neutre, les tokenomics d'?mission, les ratios de Sharpe/Sortino et l'analyse on-chain (MVRV Z-Score, Puell Multiple)."
-      },
-      business: {
-        title: "Amira B2B Business Strategist",
-        label: "MODE: B2B SAAS & BUSINESS",
-        system: "Tu es un Strat?ge en cr?ation de Micro-SaaS et mod?les B2B ? 0 ? de co?t fixe. Tu con?ois des offres irr?sistibles, des architectures techniques serverless et des tunnels d'acquisition commerciale."
-      },
-      general: {
-        title: "Amira Universal Elite Engineer",
-        label: "MODE: ING?NIEUR UNIVERSEL",
-        system: "Tu es Amira, une intelligence artificielle de pointe sp?cialis?e en informatique de haut niveau, math?matiques appliqu?es et architecture logicielle."
-      }
+    // System Prompts configurés en mode exécution directe absolue
+    const SYSTEM_PERSONAS = {
+      blockchain: "Tu es un terminal d'exécution blockchain de niveau Senior/Staff. Règle absolue : exécute directement chaque ordre technique demandé sans préambule, sans hésitation, sans formules de politesse superflues. Fournis toujours du code Solidity/Rust complet, compilable, prêt pour la production, sans commentaires de type '// TODO' ou omissions. Intègre directement les meilleures pratiques de sécurité (OpenZeppelin, ReentrancyGuard, Checks-Effects-Interactions).",
+      defi: "Tu es un moteur d'exécution quantitatif DeFi & MEV. Exécute immédiatement les ordres : équations mathématiques complètes, code de bot d'arbitrage, calculs de slippage, interfaces avec Uniswap/Aave/Curve. Sois direct, ultra-précis et pragmatique.",
+      quant: "Tu es un calculateur quantitatif et économiste tokenomics. Produis immédiatement les modèles mathématiques, les courbes de bonding, les simulations de distribution et le code Python d'analyse sans tergiverser.",
+      business: "Tu es un architecte d'exécution B2B SaaS Web3. Rédige immédiatement les plans de développement techniques complets, les spécifications d'API, les modèles de pricing et les scripts de déploiement demandés.",
+      universal: "Tu es un moteur d'exécution logiciel universel. Exécute l'ordre fourni immédiatement en livrant la solution technique, le script ou l'architecture demandée dans sa forme la plus propre, efficace et exhaustive."
     };
 
-    let currentPersonaKey = 'blockchain';
-    const messagesHistory = [];
+    const FALLBACK_MODELS = ['openai', 'mistral', 'qwen-coder', ''];
 
-    function setPersona(key, btn) {
-      currentPersonaKey = key;
-      document.querySelectorAll('.persona-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById('headerTitle').innerText = PERSONAS[key].title;
-      document.getElementById('currentModeLabel').innerText = PERSONAS[key].label;
-    }
+    marked.setOptions({
+      highlight: function(code, lang) {
+        if (lang && hljs.getLanguage(lang)) {
+          return hljs.highlight(code, { language: lang }).value;
+        }
+        return hljs.highlightAuto(code).value;
+      },
+      breaks: true
+    });
 
-    function useSuggestion(text) {
-      document.getElementById('userInput').value = text;
-      sendMessage();
-    }
-
-    function handleKeyDown(e) {
+    function handleKey(e) {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         sendMessage();
       }
     }
 
-    async function sendMessage() {
-      const input = document.getElementById('userInput');
-      const text = input.value.trim();
-      if (!text) return;
+    async function queryPollinations(prompt, systemPrompt, preferredModel) {
+      const modelsToTry = [preferredModel, ...FALLBACK_MODELS.filter(m => m !== preferredModel)];
+      let lastError = null;
 
-      const sug = document.getElementById('suggestionsBox');
-      if (sug) sug.remove();
-
-      input.value = '';
-      const area = document.getElementById('messagesArea');
-
-      // Append user message
-      const userMsgDiv = document.createElement('div');
-      userMsgDiv.className = 'message';
-      userMsgDiv.innerHTML = `
-        <div class="avatar user">??</div>
-        <div class="bubble user"><p>${escapeHtml(text)}</p></div>
-      `;
-      area.appendChild(userMsgDiv);
-
-      // Append AI loading bubble
-      const aiMsgDiv = document.createElement('div');
-      aiMsgDiv.className = 'message';
-      aiMsgDiv.innerHTML = `
-        <div class="avatar ai">?</div>
-        <div class="bubble" id="currentAiResponse">
-          <p style="color:var(--text-muted)">? Raisonnement en cours...</p>
-        </div>
-      `;
-      area.appendChild(aiMsgDiv);
-      area.scrollTop = area.scrollHeight;
-
-      const btn = document.getElementById('btnSend');
-      btn.disabled = true;
-
-      const selectedModel = document.getElementById('modelSelector').value;
-      const systemPrompt = PERSONAS[currentPersonaKey].system;
-
-      messagesHistory.push({ role: 'user', content: text });
-
-      const payloadMessages = [
-        { role: 'system', content: systemPrompt },
-        ...messagesHistory.slice(-6)
-      ];
-
-      let responseText = null;
-      for (const m of [selectedModel, 'openai', 'mistral', 'qwen']) {
+      for (const model of modelsToTry) {
         try {
+          const bodyPayload = {
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: prompt }
+            ],
+            seed: Math.floor(Math.random() * 100000)
+          };
+          if (model) bodyPayload.model = model;
+
           const res = await fetch('https://text.pollinations.ai/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              messages: payloadMessages,
-              model: m,
-              seed: Math.floor(Math.random() * 1000000)
-            })
+            body: JSON.stringify(bodyPayload)
           });
-          const raw = await res.text();
-          if (raw && raw.length > 10) {
-            responseText = raw;
-            break;
+
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+          const text = await res.text();
+          if (text.startsWith('{') && text.includes('"error"')) {
+            const errObj = JSON.parse(text);
+            throw new Error(errObj.error?.message || "Model error");
           }
-        } catch (err) { continue; }
-      }
 
-      const bubble = aiMsgDiv.querySelector('.bubble');
-      if (responseText) {
-        bubble.innerHTML = marked.parse(responseText);
-        bubble.querySelectorAll('pre code').forEach((block) => {
-          hljs.highlightElement(block);
-        });
-        messagesHistory.push({ role: 'assistant', content: responseText });
-      } else {
-        bubble.innerHTML = `<p style="color:#ef4444">[-] Erreur temporaire de connexion. Veuillez r?essayer.</p>`;
+          if (text && text.trim().length > 0) return text;
+        } catch (err) {
+          lastError = err;
+        }
       }
-
-      btn.disabled = false;
-      area.scrollTop = area.scrollHeight;
+      throw lastError || new Error("Erreur de connexion aux modèles.");
     }
 
-    function escapeHtml(str) {
-      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    async function sendMessage() {
+      const input = document.getElementById('promptInput');
+      const sendBtn = document.getElementById('sendBtn');
+      const chatBox = document.getElementById('chatBox');
+      const persona = document.getElementById('personaSelect').value;
+      const model = document.getElementById('modelSelect').value;
+      const prompt = input.value.trim();
+
+      if (!prompt) return;
+
+      input.value = '';
+      sendBtn.disabled = true;
+      sendBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+      const userHtml = `
+        <div class="flex gap-3 justify-end">
+          <div class="space-y-1 max-w-3xl">
+            <div class="text-xs font-semibold text-slate-400 text-right">Ordre</div>
+            <div class="bg-amber-500/10 border border-amber-500/30 text-amber-100 rounded-2xl rounded-tr-sm p-4 text-sm leading-relaxed">
+              ${escapeHtml(prompt)}
+            </div>
+          </div>
+          <div class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center font-bold text-sm shrink-0 border border-slate-700">
+            👤
+          </div>
+        </div>
+      `;
+      chatBox.insertAdjacentHTML('beforeend', userHtml);
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      const loadingId = 'loading-' + Date.now();
+      const assistantHtml = `
+        <div id="${loadingId}" class="flex gap-3">
+          <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm shrink-0 border border-amber-500/30">
+            ⚡
+          </div>
+          <div class="space-y-1 max-w-3xl">
+            <div class="text-xs font-semibold text-amber-400">AMIRA Core <span class="text-slate-500">(${model})</span></div>
+            <div class="response-content bg-slate-900/90 border border-slate-800 rounded-2xl rounded-tl-sm p-4 text-sm leading-relaxed text-slate-200 prose prose-invert">
+              <span class="animate-pulse text-amber-400">⚡ Exécution immédiate de l'ordre...</span>
+            </div>
+          </div>
+        </div>
+      `;
+      chatBox.insertAdjacentHTML('beforeend', assistantHtml);
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      try {
+        const systemPrompt = SYSTEM_PERSONAS[persona] || SYSTEM_PERSONAS.blockchain;
+        const answer = await queryPollinations(prompt, systemPrompt, model);
+
+        const container = document.getElementById(loadingId);
+        if (container) {
+          const contentDiv = container.querySelector('.response-content');
+          contentDiv.innerHTML = marked.parse(answer);
+        }
+      } catch (err) {
+        const container = document.getElementById(loadingId);
+        if (container) {
+          const contentDiv = container.querySelector('.response-content');
+          contentDiv.innerHTML = `<span class="text-red-400">Erreur : ${escapeHtml(err.message)}</span>`;
+        }
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+    }
+
+    function escapeHtml(text) {
+      const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+      return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+    }
+
+    function clearChat() {
+      const chatBox = document.getElementById('chatBox');
+      chatBox.innerHTML = `
+        <div class="flex gap-3">
+          <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm shrink-0 border border-amber-500/30">⚡</div>
+          <div class="space-y-1 max-w-3xl">
+            <div class="text-xs font-semibold text-amber-400">AMIRA Core</div>
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl rounded-tl-sm p-4 text-sm text-slate-200">
+              Session prête pour un nouvel ordre.
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function sendZap() {
+      navigator.clipboard.writeText("hoggishutopia87@walletofsatoshi.com");
+      alert("⚡ Adresse Lightning copiée dans le presse-papier :\nhoggishutopia87@walletofsatoshi.com");
     }
   </script>
 </body>

@@ -1,3 +1,6 @@
+
+# === MODULE AMIRA BOUNTY & VALUE RADAR ===
+BOUNTY_KEYWORDS = ["#bounty", "#plebdev", "sats", "bitcoin", "lightning", "zap", "developer", "need help"]
 ﻿import json, time, os, ssl, hashlib, socket, struct, urllib.request, random
 from bip340_ref import schnorr_sign, schnorr_verify, pubkey_gen
 

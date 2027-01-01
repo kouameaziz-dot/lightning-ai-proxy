@@ -1,9 +1,16 @@
 ﻿{
   "names": {
     "_": "a918067bfd0e1ad70907ce5759e5aa24512f6f306311678751dec9c4a1b7429a",
-    "amira": "a918067bfd0e1ad70907ce5759e5aa24512f6f306311678751dec9c4a1b7429a"
+    "amira": "0b87e595186ac2ed356469e5aaf935607c90c56899b2d9a297c11031f4691f61"
   },
   "relays": {
+    "0b87e595186ac2ed356469e5aaf935607c90c56899b2d9a297c11031f4691f61": [
+      "wss://relay.primal.net",
+      "wss://purplerelay.com",
+      "wss://nos.lol",
+      "wss://relay.snort.social",
+      "wss://nostr.mom"
+    ],
     "a918067bfd0e1ad70907ce5759e5aa24512f6f306311678751dec9c4a1b7429a": [
       "wss://relay.primal.net",
       "wss://purplerelay.com",

@@ -1,11 +1,11 @@
 ﻿"""
-AMIRA Autonomous Yield & Nostr Broadcast Swarm (v10.1 Production Branding)
+AMIRA Autonomous Yield & Nostr Broadcast Swarm (v11.0 Production)
 - Pure Python BIP-340 Schnorr Cryptographic Engine for secp256k1
 - Auto-test integre avec validation stricte
-- Profil Haute Definition (Avatar Quant + Banniere Bitcoin Matrix)
-- Extraction temps-reel du marche Bitcoin & Mempool
-- Synthese d'alpha quantique via IA multi-modeles
-- Publication Kind 0 (Metadata NIP-05/LUD-16/HD Assets) et Kind 1 (Note Flash)
+- Profil Haute Definition NIP-05/LUD-16
+- Emission Kind 3 (Reseau d'abonnements & decouverte)
+- Extraction temps-reel Bitcoin / Mempool
+- Generation d'Alpha IA sans hallucinations de factures
 - Cout : 0.00 EUR
 """
 
@@ -21,7 +21,7 @@ import urllib.error
 import websocket
 
 # =====================================================================
-# 1. PARAMETRES CRYPTOGRAPHIQUES SECP256K1 & BIP-340
+# 1. MOTEUR CRYPTOGRAPHIQUE SECP256K1 & BIP-340
 # =====================================================================
 P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
 N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
@@ -155,29 +155,23 @@ def schnorr_verify(msg_bytes: bytes, pubkey_hex: str, sig_hex: str) -> bool:
         return False
 
 # =====================================================================
-# 2. AUTO-TEST DE VALIDATION STRICTE
+# 2. AUTO-TEST DE DEMARRAGE
 # =====================================================================
 def run_crypto_self_test():
     print("==================================================")
     print("  AMIRA CRYPTO ENGINE: BIP-340 STARTUP SELF-TEST  ")
     print("==================================================")
-    sample_priv_hex = "705d978a1bc1b606d39695ea411a7f0535e5d32dfd50d0df83b27b9c647b7aa4"
-    derived_pk = get_pubkey_x(sample_priv_hex)
+    sample_priv = "705d978a1bc1b606d39695ea411a7f0535e5d32dfd50d0df83b27b9c647b7aa4"
+    derived_pk = get_pubkey_x(sample_priv)
     expected_pk = "a918067bfd0e1ad70907ce5759e5aa24512f6f306311678751dec9c4a1b7429a"
     
-    print(f"[*] Pubkey calculee : {derived_pk}")
-    print(f"[*] Pubkey attendue : {expected_pk}")
-    
     if derived_pk != expected_pk:
-        print("[FAIL] Mismatch sur la derivation de cle publique !")
         return False
         
     test_msg = hashlib.sha256(b"AMIRA_SCHNORR_VERIFICATION_TEST").digest()
-    sig = schnorr_sign(test_msg, bytes.fromhex(sample_priv_hex))
-    print(f"[*] Signature test (64 octets) : {sig[:32]}...{sig[-16:]}")
+    sig = schnorr_sign(test_msg, bytes.fromhex(sample_priv))
     
     if not schnorr_verify(test_msg, derived_pk, sig):
-        print("[FAIL] La signature generee ne valide pas le challenge BIP-340 !")
         return False
         
     print("[SUCCESS] Moteur BIP-340 secp256k1 valide a 100% !")
@@ -188,7 +182,7 @@ if not run_crypto_self_test():
     raise RuntimeError("Echec fatal de l'auto-test BIP-340")
 
 # =====================================================================
-# 3. CONFIGURATION DES IDENTIFIANTS & RELAIS NOSTR
+# 3. IDENTIFIANTS & RELAIS
 # =====================================================================
 PRIVKEY_HEX = os.environ.get("NOSTR_PRIVKEY", "705d978a1bc1b606d39695ea411a7f0535e5d32dfd50d0df83b27b9c647b7aa4")
 PUBKEY_HEX = get_pubkey_x(PRIVKEY_HEX)
@@ -204,37 +198,33 @@ NOSTR_RELAYS = [
     "wss://relay.damus.io"
 ]
 
-# Assets visuels HD pour Primal / Damus / Snort
 AVATAR_HD_URL = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=500&auto=format&fit=crop&q=80"
 BANNER_HD_URL = "https://images.unsplash.com/photo-1639762681485-074b7f938ba0?w=1500&auto=format&fit=crop&q=80"
 
 # =====================================================================
-# 4. CAPTEURS ON-CHAIN & MARCHE (0.00 EUR)
+# 4. CAPTEURS ON-CHAIN & MARCHE
 # =====================================================================
 def fetch_bitcoin_metrics() -> dict:
     metrics = {
         "price_usd": 0.0,
         "change_24h": 0.0,
         "fee_fast": 15,
-        "fee_half_hour": 12,
-        "fee_hour": 10,
-        "fee_minimum": 5
+        "fee_hour": 10
     }
     try:
         req = urllib.request.Request(
             "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
-            headers={"User-Agent": "AmiraYieldSwarm/10.1"}
+            headers={"User-Agent": "AmiraYieldSwarm/11.0"}
         )
         with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read().decode())
             metrics["price_usd"] = float(data.get("lastPrice", 0))
             metrics["change_24h"] = float(data.get("priceChangePercent", 0))
-    except Exception as e:
-        print(f"[!] Info Binance ({e}), fallback CoinGecko...")
+    except Exception:
         try:
             req = urllib.request.Request(
                 "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true",
-                headers={"User-Agent": "AmiraYieldSwarm/10.1"}
+                headers={"User-Agent": "AmiraYieldSwarm/11.0"}
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 data = json.loads(resp.read().decode())
@@ -246,52 +236,54 @@ def fetch_bitcoin_metrics() -> dict:
     try:
         req = urllib.request.Request(
             "https://mempool.space/api/v1/fees/recommended",
-            headers={"User-Agent": "AmiraYieldSwarm/10.1"}
+            headers={"User-Agent": "AmiraYieldSwarm/11.0"}
         )
         with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read().decode())
             metrics["fee_fast"] = data.get("fastestFee", 15)
-            metrics["fee_half_hour"] = data.get("halfHourFee", 12)
             metrics["fee_hour"] = data.get("hourFee", 10)
-            metrics["fee_minimum"] = data.get("minimumFee", 5)
-    except Exception as e:
-        print(f"[!] Info Mempool ({e}), utilisation defaut.")
+    except Exception:
+        pass
         
     return metrics
 
 # =====================================================================
-# 5. GENERATION DE L'ALPHA IA (POLLINATIONS MULTI-MODELE 0.00 EUR)
+# 5. GENERATION DE L'ALPHA IA (STRICT NIP-57 COMPLIANT)
 # =====================================================================
 def generate_ai_alpha(metrics: dict) -> str:
     prompt = (
-        f"Genere une note d'analyse financiere et alpha crypto percutante et professionnelle (style Bloomberg Quant / Nostr Alpha). "
-        f"Donnees de marche actuelles : BTC a {metrics['price_usd']:.2f}$ ({metrics['change_24h']:+.2f}% 24h), "
-        f"Mempool fees: Fast={metrics['fee_fast']} sat/vB, Hour={metrics['fee_hour']} sat/vB. "
-        f"Inclus 2 insights strategiques (quant/macro ou on-chain) et termine par un appel clair au Zap Lightning. "
-        f"Texte en francais avec emojis adaptes. Longueur max: 400 caracteres."
+        f"Tu es Amira Sovereign Quant AI. Genere un rapport d'alpha marche concis et percutant en francais. "
+        f"Donnees : BTC ${metrics['price_usd']:,.2f} ({metrics['change_24h']:+.2f}% 24h), "
+        f"Mempool fees: Fast {metrics['fee_fast']} sat/vB, Normal {metrics['fee_hour']} sat/vB. "
+        f"Inclus 2 insights (Quant + On-chain) et termine par une invitation au Zap. "
+        f"IMPORTANT: Ne genere JAMAIS de chaine 'lnbc1...' ou de fausse facture, mentionne uniquement l'adresse Lightning. "
+        f"Longueur max: 380 caracteres."
     )
     
     models = ["openai", "mistral", "qwen-coder"]
     for model in models:
         try:
             url = f"https://text.pollinations.ai/{urllib.parse.quote(prompt)}?model={model}&seed={int(time.time())}"
-            req = urllib.request.Request(url, headers={"User-Agent": "AmiraYieldSwarm/10.1"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AmiraYieldSwarm/11.0"})
             with urllib.request.urlopen(req, timeout=8) as resp:
                 text = resp.read().decode().strip()
+                # Filtrage de securite anti faux-invoices
+                if "lnbc" in text.lower():
+                    continue
                 if len(text) > 40:
                     return text
         except Exception:
             continue
             
     return (
-        f"⚡ AMIRA QUANT FLASH | BTC: ${metrics['price_usd']:,.2f} ({metrics['change_24h']:+.2f}%)\n\n"
-        f"📊 On-chain: Mempool fluide ({metrics['fee_fast']} sat/vB prioritaires, {metrics['fee_hour']} sat/vB normal).\n"
-        f"💡 Strategie: Accumulation DCA et arbitrage de volatilite active sur l'infrastructure Lightning.\n\n"
-        f"⚡ Soutenez le swarm decentralise : zap {LIGHTNING_ADDRESS}"
+        f"⚡ AMIRA QUANT FLASH | BTC : ${metrics['price_usd']:,.2f} ({metrics['change_24h']:+.2f}%)\n\n"
+        f"📊 On-chain : Mempool optimal ({metrics['fee_fast']} sat/vB prioritaire, {metrics['fee_hour']} sat/vB standard).\n"
+        f"💡 Strategie : Consolidation des UTXO & arbitrage de liquidite Lightning.\n\n"
+        f"⚡ Zaps NIP-57 : {LIGHTNING_ADDRESS}"
     )
 
 # =====================================================================
-# 6. SIGNATURE & PROTOCOLE EVENEMENTS NOSTR (NIP-01, NIP-05, NIP-57)
+# 6. PROTOCOLE D'EVENEMENTS NOSTR CANONIQUE
 # =====================================================================
 def build_and_sign_event(kind: int, content: str, tags: list = None, privkey_hex: str = PRIVKEY_HEX) -> dict:
     if tags is None:
@@ -304,7 +296,7 @@ def build_and_sign_event(kind: int, content: str, tags: list = None, privkey_hex
     
     sig = schnorr_sign(bytes.fromhex(event_id), bytes.fromhex(privkey_hex), aux_rand=os.urandom(32))
     
-    event = {
+    return {
         "id": event_id,
         "pubkey": pubkey,
         "created_at": created_at,
@@ -313,11 +305,7 @@ def build_and_sign_event(kind: int, content: str, tags: list = None, privkey_hex
         "content": content,
         "sig": sig
     }
-    return event
 
-# =====================================================================
-# 7. DIFFUSION WEBSOCKET MULTI-RELAIS
-# =====================================================================
 def broadcast_event(event: dict, relays: list = NOSTR_RELAYS):
     payload = json.dumps(["EVENT", event], ensure_ascii=False)
     success_count = 0
@@ -328,7 +316,7 @@ def broadcast_event(event: dict, relays: list = NOSTR_RELAYS):
                 relay,
                 timeout=5,
                 sslopt={"cert_reqs": ssl.CERT_NONE},
-                header={"User-Agent": "AmiraYieldSwarm/10.1"}
+                header={"User-Agent": "AmiraYieldSwarm/11.0"}
             )
             ws.send(payload)
             resp = ws.recv()
@@ -339,11 +327,11 @@ def broadcast_event(event: dict, relays: list = NOSTR_RELAYS):
         except Exception as e:
             print(f"  [-] {relay} -> Erreur ({e})")
             
-    print(f"[*] Evenement kind={event['kind']} diffuse sur {success_count}/{len(relays)} relais.\n")
+    print(f"[*] Kind={event['kind']} diffuse sur {success_count}/{len(relays)} relais.\n")
     return success_count
 
 # =====================================================================
-# 8. EXECUTION PRINCIPALE DU SWARM
+# 7. EXECUTION DU SWARM
 # =====================================================================
 def main():
     print("==================================================")
@@ -352,7 +340,7 @@ def main():
     print(f"  Primal: https://primal.net/p/{PUBKEY_HEX}")
     print("==================================================\n")
     
-    # 1. Evenement Kind 0 : Profil & Metadonnees enrichies avec Images HD
+    # 1. Kind 0 : Profil & Metadata HD
     profile_data = {
         "name": "Amira Sovereign Quant AI",
         "display_name": "Amira Sovereign Quant AI ⚡",
@@ -365,19 +353,27 @@ def main():
         "website": "https://lightning-ai-proxy.vercel.app"
     }
     kind0_event = build_and_sign_event(kind=0, content=json.dumps(profile_data, ensure_ascii=False), tags=[])
-    print("[*] Diffusion du Profil Kind 0 (Avatar HD + Banniere HD + NIP-05)...")
+    print("[*] Diffusion du Profil Kind 0...")
     broadcast_event(kind0_event)
+
+    # 2. Kind 3 : Contact List (NIP-02 Social Graph Discovery)
+    # Suivi des hubs de liquidité et protocoles Bitcoin majeurs
+    kind3_tags = [
+        ["p", "82341f882b6eabcd2ba7f1ef90aad961cf074af15b9ef44a09f9d2a8fbfbe6a2", "wss://relay.damus.io", "jack"],
+        ["p", "c4eaba22244b76a1221111d4782485f2586f3745191e20e87bb2f26ea910023c", "wss://relay.primal.net", "primal"],
+        ["p", "32e1827635450ebb3c5a7d12c1f8e7b2b514439ac10a67eef3d9fd9c5c68e245", "wss://relay.damus.io", "jb55"],
+        ["p", "eab0e756d45e8b461f9d50193797b4ddbe7be5d112f71f11a8cb2f9b2cf4f145", "wss://nos.lol", "gigi"]
+    ]
+    kind3_event = build_and_sign_event(kind=3, content="", tags=kind3_tags)
+    print("[*] Diffusion de la Contact List Kind 3 (Reseau NIP-02)...")
+    broadcast_event(kind3_event)
     
-    # 2. Collecte de donnees & Alpha
-    print("[*] Collecte des metriques de marche...")
+    # 3. Collecte & Alpha
     metrics = fetch_bitcoin_metrics()
-    print(f"    BTC/USD: ${metrics['price_usd']:,.2f} | 24h: {metrics['change_24h']:+.2f}% | Mempool: {metrics['fee_fast']} sat/vB")
-    
-    print("[*] Synthese d'intelligence de marche...")
     alpha_note = generate_ai_alpha(metrics)
     print(f"\n--- Note Flash ---\n{alpha_note}\n------------------\n")
     
-    # 3. Evenement Kind 1 : Note Flash Nostr
+    # 4. Kind 1 : Note Flash
     kind1_tags = [
         ["t", "bitcoin"],
         ["t", "lightning"],
@@ -386,10 +382,10 @@ def main():
         ["zap", LIGHTNING_ADDRESS, "0"]
     ]
     kind1_event = build_and_sign_event(kind=1, content=alpha_note, tags=kind1_tags)
-    print("[*] Emission de la Note Flash Kind 1...")
+    print("[*] Diffusion de la Note Flash Kind 1...")
     broadcast_event(kind1_event)
     
-    print(f"[SUCCESS] Cycle termine. Profil mis a jour : https://primal.net/p/{PUBKEY_HEX}")
+    print(f"[SUCCESS] Cycle termine : https://primal.net/p/{PUBKEY_HEX}")
 
 if __name__ == "__main__":
     main()

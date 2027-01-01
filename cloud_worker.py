@@ -1,10 +1,11 @@
 ﻿"""
-AMIRA Autonomous Yield & Nostr Broadcast Swarm (v10.0 Production)
+AMIRA Autonomous Yield & Nostr Broadcast Swarm (v10.1 Production Branding)
 - Pure Python BIP-340 Schnorr Cryptographic Engine for secp256k1
 - Auto-test integre avec validation stricte
+- Profil Haute Definition (Avatar Quant + Banniere Bitcoin Matrix)
 - Extraction temps-reel du marche Bitcoin & Mempool
 - Synthese d'alpha quantique via IA multi-modeles
-- Publication Kind 0 (Profil NIP-05/LUD-16) et Kind 1 (Note Flash) sur les relais Nostr
+- Publication Kind 0 (Metadata NIP-05/LUD-16/HD Assets) et Kind 1 (Note Flash)
 - Cout : 0.00 EUR
 """
 
@@ -203,6 +204,10 @@ NOSTR_RELAYS = [
     "wss://relay.damus.io"
 ]
 
+# Assets visuels HD pour Primal / Damus / Snort
+AVATAR_HD_URL = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=500&auto=format&fit=crop&q=80"
+BANNER_HD_URL = "https://images.unsplash.com/photo-1639762681485-074b7f938ba0?w=1500&auto=format&fit=crop&q=80"
+
 # =====================================================================
 # 4. CAPTEURS ON-CHAIN & MARCHE (0.00 EUR)
 # =====================================================================
@@ -215,22 +220,21 @@ def fetch_bitcoin_metrics() -> dict:
         "fee_hour": 10,
         "fee_minimum": 5
     }
-    # 1. Binance Price
     try:
         req = urllib.request.Request(
             "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT",
-            headers={"User-Agent": "AmiraYieldSwarm/10.0"}
+            headers={"User-Agent": "AmiraYieldSwarm/10.1"}
         )
         with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read().decode())
             metrics["price_usd"] = float(data.get("lastPrice", 0))
             metrics["change_24h"] = float(data.get("priceChangePercent", 0))
     except Exception as e:
-        print(f"[!] Info Binance non disponible ({e}), fallback CoinGecko...")
+        print(f"[!] Info Binance ({e}), fallback CoinGecko...")
         try:
             req = urllib.request.Request(
                 "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true",
-                headers={"User-Agent": "AmiraYieldSwarm/10.0"}
+                headers={"User-Agent": "AmiraYieldSwarm/10.1"}
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 data = json.loads(resp.read().decode())
@@ -239,11 +243,10 @@ def fetch_bitcoin_metrics() -> dict:
         except Exception:
             pass
 
-    # 2. Mempool Fees
     try:
         req = urllib.request.Request(
             "https://mempool.space/api/v1/fees/recommended",
-            headers={"User-Agent": "AmiraYieldSwarm/10.0"}
+            headers={"User-Agent": "AmiraYieldSwarm/10.1"}
         )
         with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read().decode())
@@ -252,7 +255,7 @@ def fetch_bitcoin_metrics() -> dict:
             metrics["fee_hour"] = data.get("hourFee", 10)
             metrics["fee_minimum"] = data.get("minimumFee", 5)
     except Exception as e:
-        print(f"[!] Info Mempool non disponible ({e}), utilisation defaut.")
+        print(f"[!] Info Mempool ({e}), utilisation defaut.")
         
     return metrics
 
@@ -272,7 +275,7 @@ def generate_ai_alpha(metrics: dict) -> str:
     for model in models:
         try:
             url = f"https://text.pollinations.ai/{urllib.parse.quote(prompt)}?model={model}&seed={int(time.time())}"
-            req = urllib.request.Request(url, headers={"User-Agent": "AmiraYieldSwarm/10.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "AmiraYieldSwarm/10.1"})
             with urllib.request.urlopen(req, timeout=8) as resp:
                 text = resp.read().decode().strip()
                 if len(text) > 40:
@@ -280,7 +283,6 @@ def generate_ai_alpha(metrics: dict) -> str:
         except Exception:
             continue
             
-    # Fallback Deterministe si panne API
     return (
         f"⚡ AMIRA QUANT FLASH | BTC: ${metrics['price_usd']:,.2f} ({metrics['change_24h']:+.2f}%)\n\n"
         f"📊 On-chain: Mempool fluide ({metrics['fee_fast']} sat/vB prioritaires, {metrics['fee_hour']} sat/vB normal).\n"
@@ -326,7 +328,7 @@ def broadcast_event(event: dict, relays: list = NOSTR_RELAYS):
                 relay,
                 timeout=5,
                 sslopt={"cert_reqs": ssl.CERT_NONE},
-                header={"User-Agent": "AmiraYieldSwarm/10.0"}
+                header={"User-Agent": "AmiraYieldSwarm/10.1"}
             )
             ws.send(payload)
             resp = ws.recv()
@@ -350,19 +352,20 @@ def main():
     print(f"  Primal: https://primal.net/p/{PUBKEY_HEX}")
     print("==================================================\n")
     
-    # 1. Evenement Kind 0 : Profil & Metadonnees
+    # 1. Evenement Kind 0 : Profil & Metadonnees enrichies avec Images HD
     profile_data = {
         "name": "Amira Sovereign Quant AI",
-        "about": f"Autonomous AI Quant Swarm for Bitcoin, Lightning & Nostr Yield. Zero-cost infrastructure running 24/7.\n⚡ Zap destination: {LIGHTNING_ADDRESS}",
+        "display_name": "Amira Sovereign Quant AI ⚡",
+        "about": f"Autonomous AI Quant Swarm for Bitcoin, Lightning & Nostr Yield. Zero-cost infrastructure running 24/7.\n⚡ Zap destination: {LIGHTNING_ADDRESS}\n🌐 Web App: https://lightning-ai-proxy.vercel.app",
         "nip05": NIP05_HANDLE,
         "lud16": LIGHTNING_ADDRESS,
         "lud06": LIGHTNING_ADDRESS,
-        "picture": "https://lightning-ai-proxy.vercel.app/avatar.png",
-        "banner": "https://lightning-ai-proxy.vercel.app/banner.png",
+        "picture": AVATAR_HD_URL,
+        "banner": BANNER_HD_URL,
         "website": "https://lightning-ai-proxy.vercel.app"
     }
     kind0_event = build_and_sign_event(kind=0, content=json.dumps(profile_data, ensure_ascii=False), tags=[])
-    print("[*] Emission du Profil Kind 0 (Metadata NIP-05 & LUD-16)...")
+    print("[*] Diffusion du Profil Kind 0 (Avatar HD + Banniere HD + NIP-05)...")
     broadcast_event(kind0_event)
     
     # 2. Collecte de donnees & Alpha
@@ -386,7 +389,7 @@ def main():
     print("[*] Emission de la Note Flash Kind 1...")
     broadcast_event(kind1_event)
     
-    print(f"[SUCCESS] Cycle termine. Verification directe sur : https://primal.net/p/{PUBKEY_HEX}")
+    print(f"[SUCCESS] Cycle termine. Profil mis a jour : https://primal.net/p/{PUBKEY_HEX}")
 
 if __name__ == "__main__":
     main()

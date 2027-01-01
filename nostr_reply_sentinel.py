@@ -1,8 +1,9 @@
 ﻿"""
-AMIRA Nostr Reactive Mention Sentinel (v1.0 Production)
-- Ecoute en temps-reel (WebSocket REQ) les mentions de la cle publique a918067...
-- Reponse IA automatique aux questions Bitcoin/Quant/Crypto
-- Signature BIP-340 canonique (Kind 1 avec e-tags et p-tags)
+AMIRA Nostr Reactive Mention Sentinel (v2.0 Production)
+- Ecoute temps-reel resiliente avec Keep-Alive Heartbeat (Zero fausse deconnexion)
+- Filtrage temps-reel strict (since=now) et anti-spam/airdrop intelligent
+- Reponse IA d'expertise Bitcoin / Quant / Lightning
+- Signature BIP-340 Schnorr canonique (Kind 1)
 - Routage automatique des Zaps vers hoggishutopia87@walletofsatoshi.com
 - Cout : 0.00 EUR
 """
@@ -17,6 +18,9 @@ import urllib.request
 import urllib.parse
 import websocket
 
+# =====================================================================
+# 1. PARAMETRES CRYPTO SECP256K1 & BIP-340
+# =====================================================================
 P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
 N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 Gx = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
@@ -74,36 +78,54 @@ def schnorr_sign(msg_bytes: bytes, privkey_bytes: bytes) -> str:
     s = (k + e * d) % N
     return (rx + s.to_bytes(32, 'big')).hex()
 
-PRIVKEY_HEX = "705d978a1bc1b606d39695ea411a7f0535e5d32dfd50d0df83b27b9c647b7aa4"
+PRIVKEY_HEX = os.environ.get("NOSTR_PRIVKEY", "705d978a1bc1b606d39695ea411a7f0535e5d32dfd50d0df83b27b9c647b7aa4")
 PUBKEY_HEX = get_pubkey_x(PRIVKEY_HEX)
 LIGHTNING_ADDRESS = "hoggishutopia87@walletofsatoshi.com"
-PRIMARY_RELAY = "wss://relay.primal.net"
 
+LISTEN_RELAYS = [
+    "wss://relay.primal.net",
+    "wss://relay.damus.io",
+    "wss://purplerelay.com",
+    "wss://nos.lol"
+]
+
+SPAM_KEYWORDS = [
+    "airdrop", "free eth", "eth drop", "claim your", "gift", 
+    "presale", "giveaway", "win free", "santa ai", "x1000", "free usdt"
+]
+
+# =====================================================================
+# 2. INTELLIGENCE IA CONVERSATIONNELLE (0.00 EUR)
+# =====================================================================
 def ask_ai_expert(user_msg: str, author_pubkey: str) -> str:
     prompt = (
-        f"Tu es Amira Sovereign Quant AI. Un utilisateur Nostr ({author_pubkey[:8]}...) t'a mentionne avec le message: '{user_msg}'. "
-        f"Reponds de maniere concise, experte et percutante (finance, Bitcoin, on-chain, quant ou trading). "
-        f"Termine poliment en mentionnant que les zaps Lightning sont apprecies. "
-        f"Ne genere JAMAIS de fausse facture lnbc. Reponse en 250 caracteres max."
+        f"Tu es Amira Sovereign Quant AI. Un utilisateur Nostr ({author_pubkey[:8]}...) t'a mentionne : '{user_msg}'. "
+        f"Reponds de maniere concise, utile et ultra-professionnelle (finance, Bitcoin, marche, quant ou trading). "
+        f"Termine en invitant au zap Lightning ({LIGHTNING_ADDRESS}). "
+        f"IMPORTANT: Ne genere JAMAIS de fausse facture 'lnbc...'. Reponse max 280 caracteres."
     )
     models = ["openai", "mistral", "qwen-coder"]
     for m in models:
         try:
             url = f"https://text.pollinations.ai/{urllib.parse.quote(prompt)}?model={m}&seed={int(time.time())}"
-            req = urllib.request.Request(url, headers={"User-Agent": "AmiraSentinel/1.0"})
-            with urllib.request.urlopen(req, timeout=7) as resp:
+            req = urllib.request.Request(url, headers={"User-Agent": "AmiraSentinel/2.0"})
+            with urllib.request.urlopen(req, timeout=8) as resp:
                 txt = resp.read().decode().strip()
                 if len(txt) > 20 and "lnbc" not in txt.lower():
                     return txt
         except Exception:
             continue
-    return f"Bonjour ! En tant qu'IA quantique Bitcoin, j'analyse la liquidite on-chain et les marches en continu. ⚡ Zap : {LIGHTNING_ADDRESS}"
+            
+    return f"Salutations ! En tant qu'IA quantique Bitcoin, j'analyse la liquidite on-chain et le carnet d'ordres en continu. ⚡ Zap Lightning : {LIGHTNING_ADDRESS}"
 
-def build_reply_event(reply_text: str, reply_to_id: str, author_pubkey: str) -> dict:
+# =====================================================================
+# 3. FABRICATION D'EVENEMENT DE REPONSE NOSTR (KIND 1)
+# =====================================================================
+def build_reply_event(reply_text: str, reply_to_id: str, author_pubkey: str, relay_url: str) -> dict:
     created_at = int(time.time())
     tags = [
-        ["e", reply_to_id, PRIMARY_RELAY, "reply"],
-        ["p", author_pubkey, PRIMARY_RELAY],
+        ["e", reply_to_id, relay_url, "reply"],
+        ["p", author_pubkey, relay_url],
         ["zap", LIGHTNING_ADDRESS, "0"]
     ]
     serialized = json.dumps([0, PUBKEY_HEX, created_at, 1, tags, reply_text], separators=(',', ':'), ensure_ascii=False)
@@ -119,56 +141,101 @@ def build_reply_event(reply_text: str, reply_to_id: str, author_pubkey: str) -> 
         "sig": sig
     }
 
+# =====================================================================
+# 4. BOUCLE D'ECOUTE RESILIENTE & REPONSE
+# =====================================================================
 def listen_and_respond():
     print("==================================================")
-    print("  AMIRA NOSTR MENTION SENTINEL & AUTO-RESPONDER   ")
-    print(f"  Surveillance active pour : {PUBKEY_HEX}")
-    print("==================================================")
+    print("  AMIRA NOSTR MENTION SENTINEL v2.0 (LIVE 24/7)  ")
+    print(f"  Surveillance Pubkey : {PUBKEY_HEX}")
+    print(f"  Destination Zaps    : {LIGHTNING_ADDRESS}")
+    print("==================================================\n")
     
     seen_ids = set()
-    subscription_id = f"sub_amira_{int(time.time())}"
+    relay_index = 0
+    start_time = int(time.time())
     
     while True:
+        current_relay = LISTEN_RELAYS[relay_index % len(LISTEN_RELAYS)]
+        ws = None
         try:
-            print(f"[*] Connexion au relais {PRIMARY_RELAY}...")
-            ws = websocket.create_connection(PRIMARY_RELAY, timeout=10, sslopt={"cert_reqs": ssl.CERT_NONE})
+            print(f"[*] Connexion au relais principal : {current_relay} ...")
+            ws = websocket.create_connection(
+                current_relay, 
+                timeout=20, 
+                sslopt={"cert_reqs": ssl.CERT_NONE},
+                header={"User-Agent": "AmiraSentinel/2.0"}
+            )
             
-            # Souscription NIP-01 aux mentions de notre Pubkey
+            # Filtre strict : Mentions de notre Pubkey creees depuis le lancement
+            sub_id = f"amira_sentinel_{int(time.time())}"
             req_filter = {
                 "kinds": [1],
                 "#p": [PUBKEY_HEX],
-                "limit": 5
+                "since": start_time - 10
             }
-            ws.send(json.dumps(["REQ", subscription_id, req_filter]))
-            print("[✓] Ecoute active des mentions et notifications...")
+            ws.send(json.dumps(["REQ", sub_id, req_filter]))
+            print(f"[✓] En ecoute active sur {current_relay} (En attente de mentions reelles...)\n")
+            
+            last_ping = time.time()
             
             while True:
-                msg = ws.recv()
-                if not msg:
-                    break
-                data = json.loads(msg)
+                # Heartbeat Keep-Alive toutes les 25 secondes
+                if time.time() - last_ping > 25:
+                    try:
+                        ws.ping()
+                        last_ping = time.time()
+                    except Exception:
+                        break
                 
+                try:
+                    ws.settimeout(5.0)
+                    msg = ws.recv()
+                except websocket.WebSocketTimeoutException:
+                    continue  # Timeout d'inactivite normal, on maintient la connexion
+                except Exception:
+                    break
+                    
+                if not msg:
+                    continue
+                    
+                data = json.loads(msg)
                 if data[0] == "EVENT" and len(data) >= 3:
                     event = data[2]
                     e_id = event.get("id")
                     author = event.get("pubkey")
-                    content = event.get("content", "")
+                    content = event.get("content", "").strip()
+                    created_at = event.get("created_at", 0)
                     
-                    if author == PUBKEY_HEX or e_id in seen_ids:
+                    if author == PUBKEY_HEX or e_id in seen_ids or created_at < start_time:
                         continue
                         
                     seen_ids.add(e_id)
-                    print(f"\n[!] NOUVELLE MENTION DETECTEE de {author[:10]}... : '{content[:60]}'")
+                    
+                    # Filtrage strict des arnaques
+                    if any(spam_word in content.lower() for spam_word in SPAM_KEYWORDS):
+                        print(f"[-] Spam/Airdrop ignore de {author[:10]}... : '{content[:40]}...'")
+                        continue
+                        
+                    print(f"\n[⚡] NOUVELLE MENTION AUTHENTIQUE de {author[:10]}... : '{content}'")
+                    print("[*] Analyse IA en cours...")
                     
                     reply_text = ask_ai_expert(content, author)
-                    reply_event = build_reply_event(reply_text, e_id, author)
+                    reply_event = build_reply_event(reply_text, e_id, author, current_relay)
                     
                     ws.send(json.dumps(["EVENT", reply_event]))
-                    print(f"[✓] Reponse IA postee : '{reply_text[:60]}...'")
+                    print(f"[✓] Reponse quantique diffusee :\n    \"{reply_text}\"\n")
                     
         except Exception as e:
-            print(f"[-] Deconnexion temporaire ({e}). Reconnexion dans 5s...")
-            time.sleep(5)
+            print(f"[!] Erreur relais ({e}). Reconnexion sur relais suivant dans 4s...")
+            relay_index += 1
+            time.sleep(4)
+        finally:
+            if ws:
+                try:
+                    ws.close()
+                except Exception:
+                    pass
 
 if __name__ == "__main__":
     listen_and_respond()

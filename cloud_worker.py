@@ -1,6 +1,7 @@
 ﻿"""
-AMIRA Autonomous Cloud Worker v7.0 — Dual-Swarm Production
-Publication SIMULTANÉE 24/7 sur les DEUX profils Primal avec BIP-340 Schnorr certifié.
+AMIRA Autonomous Cloud Worker v7.5 — Dual-Swarm Engine
+Sérialisation UTF-8 Stricte NIP-01 + Validation BIP-340 Schnorr Pré-Envoi.
+Publication simultanée sur les 2 profils Primal officiels.
 """
 
 import os
@@ -12,11 +13,8 @@ import hashlib
 import requests
 import websocket
 from datetime import datetime, timezone
-from bip340_ref import schnorr_sign, pubkey_gen
+from bip340_ref import schnorr_sign, pubkey_gen, schnorr_verify
 
-# =====================================================================
-# CONFIGURATION DES 2 COMPTES OFFICIELS (DUAL-SWARM)
-# =====================================================================
 ACCOUNTS = [
     {
         "name": "Compte Principal (3 Abonnés)",
@@ -34,13 +32,10 @@ ACCOUNTS = [
 
 ZAP_ADDRESS = "hoggishutopia87@walletofsatoshi.com"
 
-# Relais ouverts majeurs à haute disponibilité (Indexation Primal directe)
 RELAYS = [
     "wss://relay.primal.net",
     "wss://purplerelay.com",
-    "wss://relay.snort.social",
-    "wss://relay.nostr.band",
-    "wss://relay.damus.io"
+    "wss://relay.snort.social"
 ]
 
 def fetch_onchain_metrics():
@@ -128,24 +123,36 @@ def create_signed_event(kind, content, priv_hex, pub_hex, tags=None):
         tags = []
     created_at = int(time.time())
     
+    # Sérialisation canonique NIP-01 en UTF-8 sans aucun espace superflu
     event_data = [0, pub_hex, created_at, kind, tags, content]
     serialized = json.dumps(event_data, separators=(',', ':'), ensure_ascii=False)
-    event_id = hashlib.sha256(serialized.encode('utf-8')).hexdigest()
+    event_id_bytes = hashlib.sha256(serialized.encode('utf-8')).digest()
+    event_id_hex = event_id_bytes.hex()
 
-    sig = schnorr_sign(bytes.fromhex(event_id), bytes.fromhex(priv_hex), os.urandom(32)).hex()
+    # Signature BIP-340 Schnorr
+    priv_bytes = bytes.fromhex(priv_hex)
+    pub_bytes = bytes.fromhex(pub_hex)
+    sig_bytes = schnorr_sign(event_id_bytes, priv_bytes, os.urandom(32))
+    sig_hex = sig_bytes.hex()
+
+    # Auto-Vérification locale mathématique stricte
+    is_valid = schnorr_verify(event_id_bytes, pub_bytes, sig_bytes)
+    if not is_valid:
+        raise ValueError(f"Échec de l'auto-vérification Schnorr pour {pub_hex[:8]}")
 
     return {
-        "id": event_id,
+        "id": event_id_hex,
         "pubkey": pub_hex,
         "created_at": created_at,
         "kind": kind,
         "tags": tags,
         "content": content,
-        "sig": sig
+        "sig": sig_hex
     }
 
 def broadcast_to_relays(event):
-    message = json.dumps(["EVENT", event])
+    # Sérialisation UTF-8 canonique du message WebSocket
+    message = json.dumps(["EVENT", event], separators=(',', ':'), ensure_ascii=False)
     accepted_count = 0
 
     for relay in RELAYS:
@@ -158,10 +165,10 @@ def broadcast_to_relays(event):
                     print(f"      ✅ [ACCEPTÉ - OK: true] {relay}")
                     accepted_count += 1
                 else:
-                    print(f"      ℹ️ [{relay}] Réponse : {reply.strip()}")
+                    print(f"      ℹ️ [{relay}] Réponse : {reply.strip()[:80]}")
                     if '"OK"' in reply: accepted_count += 1
             except:
-                print(f"      ✅ [Envoyé] {relay}")
+                print(f"      ✅ [Diffusé] {relay}")
                 accepted_count += 1
             ws.close()
         except Exception as e:
@@ -173,7 +180,7 @@ def broadcast_account(account, metrics):
     print(f"\n🚀 TRAITEMENT : {account['name']} ({account['pub_hex'][:12]}...)")
     print(f"   🔗 Page : https://primal.net/p/{account['pub_hex']}")
 
-    # 1. Kind 0 (Profil)
+    # 1. Kind 0 (Profil avec JSON interne UTF-8 compact)
     meta = {
         "name": "Amira ⚡ Oracle IA",
         "display_name": "Amira ⚡ Oracle IA",
@@ -183,7 +190,8 @@ def broadcast_account(account, metrics):
         "lud16": ZAP_ADDRESS,
         "website": "https://lightning-ai-proxy.vercel.app"
     }
-    meta_ev = create_signed_event(0, json.dumps(meta), account["priv_hex"], account["pub_hex"])
+    meta_json = json.dumps(meta, separators=(',', ':'), ensure_ascii=False)
+    meta_ev = create_signed_event(0, meta_json, account["priv_hex"], account["pub_hex"])
     print("   📢 Diffusion Métadonnées Profil (Kind 0)...")
     broadcast_to_relays(meta_ev)
 
@@ -197,7 +205,7 @@ def broadcast_account(account, metrics):
 def run_worker():
     now_utc = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
     print("=" * 70)
-    print("⚡ AMIRA AUTONOMOUS CLOUD WORKER — DUAL-SWARM 24/7 PRODUCTION")
+    print("⚡ AMIRA AUTONOMOUS CLOUD WORKER — DUAL-SWARM PRODUCTION v7.5")
     print(f"   Horodatage : {now_utc}")
     print(f"   Cibles     : 2 Profils Primal Actifs en Parallèle")
     print("=" * 70)

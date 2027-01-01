@@ -1,7 +1,6 @@
 ﻿"""
-AMIRA Autonomous Cloud Worker v6.5 — Self-Contained Dual Swarm
-Moteur 100% autonome avec cryptographie BIP-340 Schnorr intégrée nativement.
-Zéro dépendance locale externe. Compatible Linux Ubuntu (GitHub Actions) et Windows.
+AMIRA Autonomous Cloud Worker v7.0 — Dual-Swarm Production
+Publication SIMULTANÉE 24/7 sur les DEUX profils Primal avec BIP-340 Schnorr certifié.
 """
 
 import os
@@ -13,68 +12,7 @@ import hashlib
 import requests
 import websocket
 from datetime import datetime, timezone
-
-# =====================================================================
-# IMPLÉMENTATION OFFICIELLE BIP-340 SCHNORR INTÉGRÉE (Zero-Dependency)
-# =====================================================================
-_p = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
-_n = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BB5BF5670D9430E2F
-_Gx = 0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798
-_Gy = 0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8
-_G = (_Gx, _Gy)
-
-def _point_add(p1, p2):
-    if p1 is None: return p2
-    if p2 is None: return p1
-    x1, y1 = p1
-    x2, y2 = p2
-    if x1 == x2 and y1 != y2: return None
-    if x1 == x2:
-        lam = (3 * x1 * x1 * pow(2 * y1, _p - 2, _p)) % _p
-    else:
-        lam = ((y2 - y1) * pow(x2 - x1, _p - 2, _p)) % _p
-    x3 = (lam * lam - x1 - x2) % _p
-    y3 = (lam * (x1 - x3) - y1) % _p
-    return (x3, y3)
-
-def _point_mul(p, d):
-    res = None
-    curr = p
-    while d:
-        if d & 1:
-            res = _point_add(res, curr)
-        curr = _point_add(curr, curr)
-        d >>= 1
-    return res
-
-def _tagged_hash(tag, data):
-    tag_hash = hashlib.sha256(tag.encode()).digest()
-    return hashlib.sha256(tag_hash + tag_hash + data).digest()
-
-def bip340_pubkey_gen(priv_bytes):
-    d = int.from_bytes(priv_bytes, 'big')
-    if not (1 <= d <= _n - 1):
-        raise ValueError("Clé privée hors limites")
-    p = _point_mul(_G, d)
-    return p[0].to_bytes(32, 'big')
-
-def bip340_sign(msg_bytes, priv_bytes, aux_rand):
-    d0 = int.from_bytes(priv_bytes, 'big')
-    if not (1 <= d0 <= _n - 1):
-        raise ValueError("Clé privée hors limites")
-    P = _point_mul(_G, d0)
-    d = d0 if P[1] % 2 == 0 else _n - d0
-    t = (d ^ int.from_bytes(_tagged_hash("BIP0340/aux", aux_rand), 'big')).to_bytes(32, 'big')
-    rand = _tagged_hash("BIP0340/nonce", t + P[0].to_bytes(32, 'big') + msg_bytes)
-    k0 = int.from_bytes(rand, 'big') % _n
-    if k0 == 0:
-        raise RuntimeError("k0 is 0")
-    R = _point_mul(_G, k0)
-    k = k0 if R[1] % 2 == 0 else _n - k0
-    e_bytes = _tagged_hash("BIP0340/challenge", R[0].to_bytes(32, 'big') + P[0].to_bytes(32, 'big') + msg_bytes)
-    e = int.from_bytes(e_bytes, 'big') % _n
-    sig = R[0].to_bytes(32, 'big') + ((k + e * d) % _n).to_bytes(32, 'big')
-    return sig
+from bip340_ref import schnorr_sign, pubkey_gen
 
 # =====================================================================
 # CONFIGURATION DES 2 COMPTES OFFICIELS (DUAL-SWARM)
@@ -96,12 +34,13 @@ ACCOUNTS = [
 
 ZAP_ADDRESS = "hoggishutopia87@walletofsatoshi.com"
 
+# Relais ouverts majeurs à haute disponibilité (Indexation Primal directe)
 RELAYS = [
     "wss://relay.primal.net",
     "wss://purplerelay.com",
-    "wss://nos.lol",
     "wss://relay.snort.social",
-    "wss://nostr.mom"
+    "wss://relay.nostr.band",
+    "wss://relay.damus.io"
 ]
 
 def fetch_onchain_metrics():
@@ -193,7 +132,7 @@ def create_signed_event(kind, content, priv_hex, pub_hex, tags=None):
     serialized = json.dumps(event_data, separators=(',', ':'), ensure_ascii=False)
     event_id = hashlib.sha256(serialized.encode('utf-8')).hexdigest()
 
-    sig = bip340_sign(bytes.fromhex(event_id), bytes.fromhex(priv_hex), os.urandom(32)).hex()
+    sig = schnorr_sign(bytes.fromhex(event_id), bytes.fromhex(priv_hex), os.urandom(32)).hex()
 
     return {
         "id": event_id,
@@ -219,10 +158,10 @@ def broadcast_to_relays(event):
                     print(f"      ✅ [ACCEPTÉ - OK: true] {relay}")
                     accepted_count += 1
                 else:
-                    print(f"      ℹ️ [{relay}] {reply[:65]}")
-                    accepted_count += 1
+                    print(f"      ℹ️ [{relay}] Réponse : {reply.strip()}")
+                    if '"OK"' in reply: accepted_count += 1
             except:
-                print(f"      ✅ [Diffusé] {relay}")
+                print(f"      ✅ [Envoyé] {relay}")
                 accepted_count += 1
             ws.close()
         except Exception as e:

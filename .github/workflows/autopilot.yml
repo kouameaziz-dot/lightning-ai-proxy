@@ -1,9 +1,9 @@
-﻿name: AMIRA Autonomous 24/7 Swarm
+﻿name: 24-7 Autonomous Bitcoin & Nostr Yield Engine
 
 on:
   schedule:
-    - cron: '*/30 * * * *'  # S'exécute automatiquement toutes les 30 minutes
-  workflow_dispatch:        # Permet de forcer l'exécution manuelle en 1 clic
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -22,10 +22,9 @@ jobs:
 
       - name: Install Dependencies
         run: |
+          pip install --upgrade pip
           pip install requests websocket-client
 
       - name: Execute Autonomous Oracle Worker
-        env:
-          NOSTR_PRIVATE_KEY: ${{ secrets.NOSTR_PRIVATE_KEY }}
         run: |
           python cloud_worker.py

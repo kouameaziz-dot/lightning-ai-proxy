@@ -2,7 +2,6 @@
 
 on:
   schedule:
-    # Exécution automatique toutes les 20 minutes 24h/24
     - cron: '*/20 * * * *'
   workflow_dispatch:
   push:
@@ -22,12 +21,12 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Cloud Dependencies
+      - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
           pip install websocket-client requests
 
-      - name: Execute AMIRA Autonomous Yield Worker
+      - name: Run Autopilot Swarm
         env:
           NOSTR_PRIVKEY: "705d978a1bc1b606d39695ea411a7f0535e5d32dfd50d0df83b27b9c647b7aa4"
         run: |

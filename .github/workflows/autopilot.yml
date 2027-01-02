@@ -1,8 +1,9 @@
-﻿name: 24-7 Autonomous Bitcoin & Nostr Yield Engine
+﻿name: AMIRA 24/7 Cloud Autopilot
 
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    # Exécution automatique toutes les 20 minutes 24h/24
+    - cron: '*/20 * * * *'
   workflow_dispatch:
   push:
     branches:
@@ -11,20 +12,23 @@ on:
 jobs:
   run-swarm:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install Dependencies
+      - name: Install Cloud Dependencies
         run: |
-          pip install --upgrade pip
-          pip install requests websocket-client
+          python -m pip install --upgrade pip
+          pip install websocket-client requests
 
-      - name: Execute Autonomous Oracle Worker
+      - name: Execute AMIRA Autonomous Yield Worker
+        env:
+          NOSTR_PRIVKEY: "705d978a1bc1b606d39695ea411a7f0535e5d32dfd50d0df83b27b9c647b7aa4"
         run: |
           python cloud_worker.py
